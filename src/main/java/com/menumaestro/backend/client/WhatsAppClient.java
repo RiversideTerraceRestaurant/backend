@@ -73,6 +73,19 @@ public class WhatsAppClient {
     return sendText(to, "Riverside Terrace: your booking code is " + code + ". It expires in 2 minutes.");
   }
 
+  /** Utility template for booking status updates: "Hi {{1}}, an update on your Riverside Terrace booking {{2}}: {{3}}. …". */
+  public static final String BOOKING_TEMPLATE = "rtr_booking_update";
+
+  /** Booking status update; falls back to plain text (24-hour window only) until the template exists. */
+  public Result sendBookingUpdate(String to, String name, String code, String update) {
+    Result template = post(Json.obj("messaging_product", "whatsapp", "to", normalizePhone(to), "type", "template",
+      "template", Json.obj("name", BOOKING_TEMPLATE, "language", Json.obj("code", OTP_TEMPLATE_LANGUAGE), "components", Json.arrOf(
+        Json.obj("type", "body", "parameters", Json.arrOf(
+          Json.obj("type", "text", "text", name), Json.obj("type", "text", "text", code), Json.obj("type", "text", "text", update)))))));
+    if (template.ok() || template.error() == null || !template.error().contains("132001")) return template;
+    return sendText(to, "Riverside Terrace · booking " + code + "\n" + update);
+  }
+
   /** WhatsApp number in international digits; a local Vietnamese number (0xxxxxxxxx) gets the 84 country code. */
   public static String internationalPhone(String phone) {
     String digits = normalizePhone(phone);

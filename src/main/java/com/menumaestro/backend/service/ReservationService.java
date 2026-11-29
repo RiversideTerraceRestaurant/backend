@@ -84,8 +84,8 @@ public class ReservationService {
 
   /** Sends a status email; returns the guest-facing warning when it could not be sent. */
   private String notify(String kind, JsonNode booking) {
-    // Walk-in and time-map bookings use a placeholder address; there is nobody to email.
-    if (ReservationRules.PLACEHOLDER_EMAIL.equals(Json.str(booking, "customerEmail"))) return null;
+    // No real email: an online guest who booked with WhatsApp, or a walk-in/time-map booking (nobody to tell).
+    if (ReservationRules.PLACEHOLDER_EMAIL.equals(Json.str(booking, "customerEmail"))) return bookedOnline(booking) ? notifyWhatsApp(kind, booking) : null;
     try {
       mailer.send(kind, booking, Map.of());
       return null;
@@ -93,6 +93,36 @@ public class ReservationService {
       log.warn(Json.stringify(Json.obj("event", "booking.email_failed", "kind", kind, "bookingId", booking.get("id"), "error", error.getMessage())));
       return "The booking was saved, but the email could not be sent.";
     }
+  }
+
+  /** Only guests' own online requests carry a verification ID; admin-made bookings do not. */
+  private boolean bookedOnline(JsonNode booking) {
+    JsonNode row = unwrapDb(requireDb().from("bookings").select("verification_id").eq("id", booking.get("id").asLong()).maybeSingle().execute());
+    return row != null && Json.truthy(Json.get(row, "verification_id"));
+  }
+
+  /** The WhatsApp counterpart of the status emails, one short line. */
+  private String notifyWhatsApp(String kind, JsonNode booking) {
+    if (whatsapp == null || !whatsapp.account().canSend()) return "The booking was saved, but WhatsApp is not configured.";
+    List<String> tables = new ArrayList<>();
+    for (JsonNode table : Json.list(booking.get("tables"))) tables.add(Json.str(table, "tableNumber"));
+    String area = Json.str(booking, "area", "");
+    String details = (area.isEmpty() ? "" : area.charAt(0) + area.substring(1).toLowerCase() + " ") + String.join(", ", tables)
+      + ", " + Json.str(booking, "bookingDate") + " " + Json.str(booking, "startTime") + "–" + Json.str(booking, "endTime")
+      + ", " + Json.jsString(booking.get("numberOfGuests")) + " guests";
+    String update = switch (kind) {
+      case "pending" -> "request received (" + details + "). We will confirm it shortly";
+      case "approved" -> "confirmed (" + details + "). We look forward to welcoming you";
+      case "rejected" -> "we cannot confirm this request. Reason: " + Json.str(booking, "rejectionReason", "not given");
+      case "cancelled" -> "cancelled. We hope to welcome you another time";
+      case "updated" -> "details updated by our team (" + details + ")";
+      default -> throw new IllegalArgumentException("Unknown notification: " + kind);
+    };
+    WhatsAppClient.Result result = whatsapp.sendBookingUpdate(Json.str(booking, "customerPhone"), Json.str(booking, "customerName", "there"),
+      Json.str(booking, "bookingCode", ""), update);
+    if (result.ok()) return null;
+    log.warn(Json.stringify(Json.obj("event", "booking.whatsapp_failed", "kind", kind, "bookingId", booking.get("id"), "error", result.error())));
+    return "The booking was saved, but the WhatsApp message could not be sent.";
   }
 
   private static ObjectNode withWarning(ObjectNode booking, String warning) {
