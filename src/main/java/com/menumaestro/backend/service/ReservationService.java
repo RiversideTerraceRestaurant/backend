@@ -281,6 +281,7 @@ public class ReservationService {
     input = ReservationRules.withFixedEnd(input);
     ReservationRules.validateTimeRange(Json.str(input, "startTime"), Json.str(input, "endTime"));
     ReservationRules.validateNotPast(Json.str(input, "bookingDate"), Json.str(input, "startTime"), restaurantNow());
+    ReservationRules.validateSameDayCutoff(Json.str(input, "bookingDate"), restaurantNow());
     int guests = input.get("numberOfGuests").asInt();
     if (guests > ReservationRules.MAX_ONLINE_GUESTS) throw bad("Online booking supports up to 6 guests. Please contact the restaurant for larger parties.");
     String email = Json.str(input, "customerEmail", "");

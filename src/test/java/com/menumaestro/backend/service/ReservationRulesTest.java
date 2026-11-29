@@ -189,4 +189,13 @@ class ReservationRulesTest {
     assertTrue(html.contains("2026-11-22 · 1"));
     assertFalse(html.contains("<script"));
   }
+
+  @org.junit.jupiter.api.Test
+  void sameDayBookingClosesAtSixPm() {
+    ReservationRules.Now before = new ReservationRules.Now("2026-11-29", "17:59");
+    ReservationRules.Now after = new ReservationRules.Now("2026-11-29", "18:00");
+    ReservationRules.validateSameDayCutoff("2026-11-29", before);
+    ReservationRules.validateSameDayCutoff("2026-11-30", after);
+    org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () -> ReservationRules.validateSameDayCutoff("2026-11-29", after));
+  }
 }

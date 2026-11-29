@@ -228,6 +228,15 @@ public final class ReservationRules {
     if (bookingDate.compareTo(now.date()) < 0 || (bookingDate.equals(now.date()) && startTime.compareTo(now.time()) < 0)) throw bad("Booking time cannot be in the past.");
   }
 
+  /** Guests cannot book for today after this time (restaurant time); from then on, tomorrow is the earliest day. */
+  public static final String SAME_DAY_CUTOFF = "18:00";
+
+  public static void validateSameDayCutoff(String bookingDate, Now now) {
+    if (bookingDate.equals(now.date()) && now.time().compareTo(SAME_DAY_CUTOFF) >= 0) {
+      throw bad("Online booking for today closes at " + SAME_DAY_CUTOFF + ". Please choose another day or contact the restaurant.");
+    }
+  }
+
   static void validateBounds(JsonNode input) {
     double x = input.get("x").asDouble();
     double y = input.get("y").asDouble();
