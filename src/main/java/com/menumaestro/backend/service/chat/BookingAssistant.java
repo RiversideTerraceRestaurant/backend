@@ -174,7 +174,7 @@ public final class BookingAssistant {
   private record Copy(Function<Integer, String> online, String groups, Function<Integer, String> large) {}
 
   private static final String CONTACT = "WhatsApp " + PHONE_DISPLAY + " / " + EMAIL;
-  private static final Map<String, Copy> COPY = Map.of(
+  private static final Map<String, Copy> COPY = Js.merge(Map.of(
     "en", new Copy(max -> "You can book a table online right here (up to " + max + " guests): pick your tables, enter your details and confirm by email. Tap the button below to start.",
       "For more than 6 guests, please contact us via " + CONTACT + ".",
       max -> "Online booking is for up to " + max + " guests. For your group, please contact the restaurant via " + CONTACT + " and we will arrange the seating for you."),
@@ -204,7 +204,16 @@ public final class BookingAssistant {
       max -> "La réservation en ligne est limitée à " + max + " personnes. Pour votre groupe, contactez le restaurant via " + CONTACT + " et nous organiserons votre table."),
     "it", new Copy(max -> "Puoi prenotare online proprio qui (fino a " + max + " persone): scegli il tavolo, inserisci i tuoi dati e conferma via email. Tocca il pulsante qui sotto.",
       "Per più di 6 persone contattaci via " + CONTACT + ".",
-      max -> "La prenotazione online è per massimo " + max + " persone. Per il tuo gruppo contatta il ristorante via " + CONTACT + " e prepareremo i tavoli."));
+      max -> "La prenotazione online è per massimo " + max + " persone. Per il tuo gruppo contatta il ristorante via " + CONTACT + " e prepareremo i tavoli.")), Map.of(
+    "th", new Copy(max -> "จองโต๊ะออนไลน์ได้ที่นี่เลย (สูงสุด " + max + " ท่าน): เลือกโต๊ะ กรอกข้อมูล แล้วยืนยันทาง WhatsApp หรืออีเมล แตะปุ่มด้านล่างเพื่อเริ่ม",
+      "กลุ่มมากกว่า 6 ท่าน กรุณาติดต่อร้านทาง " + CONTACT,
+      max -> "การจองออนไลน์รองรับสูงสุด " + max + " ท่าน สำหรับกลุ่มของคุณ กรุณาติดต่อร้านทาง " + CONTACT + " แล้วเราจะจัดที่นั่งให้"),
+    "ms", new Copy(max -> "Anda boleh menempah dalam talian di sini (sehingga " + max + " tetamu): pilih meja, isi butiran dan sahkan melalui WhatsApp atau e-mel. Ketik butang di bawah untuk bermula.",
+      "Untuk lebih daripada 6 orang, sila hubungi kami melalui " + CONTACT + ".",
+      max -> "Tempahan dalam talian untuk maksimum " + max + " tetamu. Untuk kumpulan anda, sila hubungi restoran melalui " + CONTACT + " dan kami akan mengatur tempat duduk."),
+    "id", new Copy(max -> "Anda bisa reservasi online di sini (hingga " + max + " tamu): pilih meja, isi data, lalu konfirmasi lewat WhatsApp atau email. Ketuk tombol di bawah untuk mulai.",
+      "Untuk lebih dari 6 orang, silakan hubungi kami lewat " + CONTACT + ".",
+      max -> "Reservasi online untuk maksimal " + max + " tamu. Untuk rombongan Anda, silakan hubungi restoran lewat " + CONTACT + " dan kami akan mengatur tempat duduknya.")));
 
   /** Picks the reply language from the text itself, falling back to the UI language. */
   public static String detectLanguage(String text, String fallback) {
@@ -214,6 +223,7 @@ public final class BookingAssistant {
     if (Js.test("[一-鿿]", text)) return "cn";
     if (Js.re("[әғқңөұүһі]", "i").matcher(text).find()) return "kz";
     if (Js.re("[а-яё]", "i").matcher(text).find()) return "ru";
+    if (Js.test("[\u0E00-\u0E7F]", text)) return "th";
     return fallback;
   }
 
@@ -227,6 +237,9 @@ public final class BookingAssistant {
   private static final String[] ES_DAYS = {"dom", "lun", "mar", "mié", "jue", "vie", "sáb"};
   private static final String[] FR_DAYS = {"dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."};
   private static final String[] IT_DAYS = {"dom", "lun", "mar", "mer", "gio", "ven", "sab"};
+  private static final String[] TH_DAYS = {"อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."};
+  private static final String[] MS_DAYS = {"Ahd", "Isn", "Sel", "Rab", "Kha", "Jum", "Sab"};
+  private static final String[] ID_DAYS = {"Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"};
 
   /** Intl.DateTimeFormat(locale, {weekday: 'short', day: 'numeric', month: 'numeric'}) for each language. */
   static String formatDate(String lang, String day) {
@@ -246,6 +259,9 @@ public final class BookingAssistant {
       case "es" -> ES_DAYS[weekday] + ", " + d + "/" + m;
       case "fr" -> FR_DAYS[weekday] + " " + dd + "/" + mm;
       case "it" -> IT_DAYS[weekday] + " " + dd + "/" + mm;
+      case "th" -> TH_DAYS[weekday] + " " + d + "/" + m;
+      case "ms" -> MS_DAYS[weekday] + ", " + d + "/" + m;
+      case "id" -> ID_DAYS[weekday] + ", " + dd + "/" + mm;
       default -> EN_DAYS[weekday] + " " + dd + "/" + mm;
     };
   }

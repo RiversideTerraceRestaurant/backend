@@ -36,6 +36,10 @@ public class AdminWhatsAppController {
     .field("template", Z.string().trim().regex("^[a-z0-9_]{1,512}$", "Template names use lowercase letters, digits and _.").optional())
     .field("language", Z.string().trim().regex("^[a-z]{2,3}(_[A-Z]{2})?$", "Use a template language code such as en_US.").optional());
 
+  static final Schema RATING = Z.object()
+    .field("to", Z.string().trim().regex(PHONE, "Enter a phone number with country code, e.g. 84901234567."))
+    .field("language", Z.enumOf("en", "vi").withDefault(() -> Json.node("en")));
+
   private final WhatsAppService whatsapp;
   private final String siteUrl;
 
@@ -70,6 +74,14 @@ public class AdminWhatsAppController {
     JsonNode input = SIMULATE.parse(RequestBodies.json(request));
     String from = WhatsAppClient.normalizePhone(Json.str(input, "from"));
     return Responses.ok(whatsapp.handle(from, null, Json.str(input, "text"), true, Json.bool(input, "send")));
+  }
+
+  /** Sends the 1–5 star rating list; the guest's taps are handled by the webhook. */
+  @PostMapping("/rating")
+  public ResponseEntity<String> rating(HttpServletRequest request) {
+    JsonNode input = RATING.parse(RequestBodies.json(request));
+    WhatsAppClient.Result result = whatsapp.askRating(WhatsAppClient.normalizePhone(Json.str(input, "to")), Json.str(input, "language"));
+    return Responses.status(result.ok() ? 200 : 502, result.toJson());
   }
 
   /** Sends a text (only within 24 hours of the guest's last message) or a template such as hello_world. */

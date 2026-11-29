@@ -3,7 +3,9 @@ package com.menumaestro.backend.util;
 import java.math.BigDecimal;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
@@ -11,6 +13,13 @@ import java.util.regex.Pattern;
 
 /** Small helpers that reproduce JavaScript string, number and RegExp semantics used by the original API. */
 public final class Js {
+  /** Map.of holds at most ten entries; this joins two of them (the second wins on duplicate keys). */
+  public static <V> Map<String, V> merge(Map<String, V> first, Map<String, V> second) {
+    Map<String, V> merged = new LinkedHashMap<>(first);
+    merged.putAll(second);
+    return Map.copyOf(merged);
+  }
+
   private Js() {}
 
   private static final String SPACE_EXTRA = "\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF";

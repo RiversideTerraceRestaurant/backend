@@ -13,8 +13,8 @@ public final class MenuSchemas {
   private MenuSchemas() {}
 
   public static final List<String> BADGES = List.of("pork", "beef", "vegetarian", "vegan", "gluten_free", "spicy", "dairy");
-  public static final List<String> TRANSLATION_KEYS = List.of("description_ko", "description_ja", "description_cn", "description_vi", "description_ru", "description_kz", "description_es", "description_fr", "description_it");
-  public static final List<String> LANGUAGES = List.of("en", "vi", "ko", "ja", "cn", "ru", "kz", "es", "fr", "it");
+  public static final List<String> TRANSLATION_KEYS = List.of("description_ko", "description_ja", "description_cn", "description_vi", "description_ru", "description_kz", "description_es", "description_fr", "description_it", "description_th", "description_ms", "description_id");
+  public static final List<String> LANGUAGES = List.of("en", "vi", "ko", "ja", "cn", "ru", "kz", "es", "fr", "it", "th", "ms", "id");
 
   public static Schema id() { return Z.string().uuid(); }
 

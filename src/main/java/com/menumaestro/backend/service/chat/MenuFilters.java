@@ -179,7 +179,7 @@ public final class MenuFilters {
     new Object[] {"smoky", "\\bsmoked\\b"},
     new Object[] {"spicy", "\\b(?:spicy|chili|chilli|jalapeno|sriracha)\\b"});
   private static final List<String> PROFILE_KEYS = List.of("rich", "tart", "salty", "aromatic", "sweet", "smoky", "spicy");
-  private static final Map<String, List<String>> WORDING = Map.of(
+  private static final Map<String, List<String>> WORDING = Js.merge(Map.of(
     "en", List.of("It combines {notes}.", "richness", "gentle acidity", "salty depth", "aromatic notes", "sweetness", "smoky notes", "chili heat"),
     "vi", List.of("Hương vị kết hợp {notes}.", "vị béo", "chút chua thanh", "vị mặn đậm đà", "hương thơm", "vị ngọt", "hương khói", "vị cay"),
     "ko", List.of("{notes}이 어우러집니다.", "풍부한 맛", "은은한 산미", "짭짤한 풍미", "향긋한 풍미", "단맛", "훈연 향", "매운맛"),
@@ -189,7 +189,10 @@ public final class MenuFilters {
     "kz", List.of("Дәмінде {notes} үйлеседі.", "қанық дәм", "жеңіл қышқылдық", "тұзды реңк", "хош иіс", "тәттілік", "ысталған хош иіс", "ащылық"),
     "es", List.of("Combina {notes}.", "untuosidad", "acidez suave", "notas saladas", "notas aromáticas", "dulzor", "notas ahumadas", "picante"),
     "fr", List.of("Les saveurs associent {notes}.", "rondeur", "acidité douce", "notes salées", "notes aromatiques", "douceur", "notes fumées", "piquant"),
-    "it", List.of("Il gusto unisce {notes}.", "ricchezza", "delicata acidità", "note sapide", "note aromatiche", "dolcezza", "note affumicate", "piccantezza"));
+    "it", List.of("Il gusto unisce {notes}.", "ricchezza", "delicata acidità", "note sapide", "note aromatiche", "dolcezza", "note affumicate", "piccantezza")), Map.of(
+    "th", List.of("รสชาติผสมผสาน{notes}", "ความเข้มข้น", "ความเปรี้ยวอ่อน ๆ", "ความเค็มกลมกล่อม", "กลิ่นหอม", "ความหวาน", "กลิ่นรมควัน", "ความเผ็ด"),
+    "ms", List.of("Ia menggabungkan {notes}.", "rasa yang kaya", "sedikit masam", "rasa masin yang mendalam", "aroma wangi", "rasa manis", "aroma salai", "rasa pedas"),
+    "id", List.of("Rasanya memadukan {notes}.", "rasa gurih yang kaya", "sedikit asam", "rasa asin yang dalam", "aroma harum", "rasa manis", "aroma asap", "rasa pedas")));
 
   /** Deterministic tasting notes that also work during provider rate limits; no extra AI call. */
   public static String menuFlavourSummary(JsonNode item, String language) {
@@ -219,6 +222,8 @@ public final class MenuFilters {
       case "es" -> head + " y " + last;
       case "fr" -> head + " et " + last;
       case "it" -> head + " e " + last;
+      case "th" -> head + " และ" + last;
+      case "ms", "id" -> head + " dan " + last;
       default -> size == 2 ? head + " and " + last : head + ", and " + last;
     };
   }

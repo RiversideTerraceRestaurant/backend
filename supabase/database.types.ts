@@ -57,6 +57,9 @@ export type Database = {
           description_ja: string | null
           description_ko: string | null
           description_kz: string | null
+          description_th: string | null
+          description_ms: string | null
+          description_id: string | null
           description_ru: string | null
           description_vi: string | null
           id: string
@@ -79,6 +82,9 @@ export type Database = {
           description_ja?: string | null
           description_ko?: string | null
           description_kz?: string | null
+          description_th?: string | null
+          description_ms?: string | null
+          description_id?: string | null
           description_ru?: string | null
           description_vi?: string | null
           id?: string
@@ -101,6 +107,9 @@ export type Database = {
           description_ja?: string | null
           description_ko?: string | null
           description_kz?: string | null
+          description_th?: string | null
+          description_ms?: string | null
+          description_id?: string | null
           description_ru?: string | null
           description_vi?: string | null
           id?: string

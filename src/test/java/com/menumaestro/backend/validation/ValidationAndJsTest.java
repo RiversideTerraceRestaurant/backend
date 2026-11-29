@@ -24,7 +24,7 @@ class ValidationAndJsTest {
       error(() -> MenuSchemas.CHAT.parse(Json.obj("messages", List.of()))));
     assertEquals("messages: Required", error(() -> MenuSchemas.CHAT.parse(Json.obj())));
     assertEquals(": Expected object, received array", error(() -> MenuSchemas.CHAT.parse(Json.arr())));
-    assertEquals("language: Invalid enum value. Expected 'en' | 'vi' | 'ko' | 'ja' | 'cn' | 'ru' | 'kz' | 'es' | 'fr' | 'it', received 'de'",
+    assertEquals("language: Invalid enum value. Expected 'en' | 'vi' | 'ko' | 'ja' | 'cn' | 'ru' | 'kz' | 'es' | 'fr' | 'it' | 'th' | 'ms' | 'id', received 'de'",
       error(() -> MenuSchemas.CHAT.parse(Json.obj("language", "de", "messages", List.of(Json.obj("role", "user", "content", "x"))))));
   }
 

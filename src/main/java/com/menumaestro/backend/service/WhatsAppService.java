@@ -66,12 +66,14 @@ public class WhatsAppService {
   private final Deque<ObjectNode> events = new ArrayDeque<>();
   private final LinkedHashMap<String, Conversation> threads = new LinkedHashMap<>();
   private final LinkedHashSet<String> seen = new LinkedHashSet<>();
+  private final WhatsAppRating rating;
 
   public WhatsAppService(ChatService chat, WhatsAppClient client, RateLimiter limiter, AppConfig config) {
     this.chat = chat;
     this.client = client;
     this.limiter = limiter;
     this.siteUrl = config.siteUrl();
+    this.rating = new WhatsAppRating(client, this::record);
   }
 
   public AppConfig.WhatsApp account() { return client.account(); }
@@ -120,7 +122,21 @@ public class WhatsAppService {
           String name = names.get(from);
           if ("text".equals(type)) {
             String text = Json.str(Json.get(message, "text"), "body", "");
-            Async.EXECUTOR.submit(() -> handle(from, name, text, false, account().autoReply()));
+            Async.EXECUTOR.submit(() -> {
+              if (rating.onText(from, text)) record(Json.obj("direction", "in", "phone", from, "name", name, "text", text, "mode", "rating", "simulated", false));
+              else handle(from, name, text, false, account().autoReply());
+            });
+          } else if ("interactive".equals(type)) {
+            // A tap on a list row or reply button (the rating flow).
+            JsonNode interactive = Json.get(message, "interactive");
+            JsonNode reply = Json.get(interactive, "list_reply") != null ? Json.get(interactive, "list_reply") : Json.get(interactive, "button_reply");
+            String choiceId = Json.str(reply, "id");
+            String title = Json.str(reply, "title", "");
+            record(Json.obj("direction", "in", "phone", from, "name", name, "text", title, "mode", "rating", "simulated", false));
+            Async.EXECUTOR.submit(() -> {
+              try { rating.onChoice(from, choiceId, title); }
+              catch (RuntimeException error) { record(Json.obj("direction", "error", "phone", from, "error", "Rating flow: " + error.getMessage())); }
+            });
           } else {
             record(Json.obj("direction", "in", "phone", from, "name", name, "text", "[" + type + "]", "simulated", false));
             if (account().autoReply()) Async.EXECUTOR.submit(() -> send(from, TEXT_ONLY.get(languageOf(""))));
@@ -225,6 +241,9 @@ public class WhatsAppService {
     record(Json.obj("direction", "out", "phone", phone, "text", text, "mode", "manual", "sent", result.ok(), "messageId", result.messageId(), "error", result.error()));
     return result;
   }
+
+  /** Asks the guest for a 1–5 star rating (interactive list, so only within 24 hours of their last message). */
+  public WhatsAppClient.Result askRating(String phone, String language) { return rating.ask(phone, language); }
 
   public WhatsAppClient.Result sendTemplate(String phone, String template, String language) {
     WhatsAppClient.Result result = client.sendTemplate(phone, template, language);

@@ -56,6 +56,30 @@ public class WhatsAppClient {
       "template", Json.obj("name", name, "language", Json.obj("code", language))));
   }
 
+  /** One row of a list message (title ≤ 24 characters, description ≤ 72) or one reply button (title ≤ 20). */
+  public record Choice(String id, String title, String description) {}
+
+  /** Interactive list (24-hour window only): a button that opens up to 10 rows to pick one from. */
+  public Result sendList(String to, String body, String button, String sectionTitle, java.util.List<Choice> rows) {
+    tools.jackson.databind.node.ArrayNode items = Json.arr();
+    for (Choice row : rows) {
+      ObjectNode item = Json.obj("id", row.id(), "title", row.title());
+      if (row.description() != null) item.put("description", row.description());
+      items.add(item);
+    }
+    return post(Json.obj("messaging_product", "whatsapp", "recipient_type", "individual", "to", normalizePhone(to), "type", "interactive",
+      "interactive", Json.obj("type", "list", "body", Json.obj("text", body),
+        "action", Json.obj("button", button, "sections", Json.arrOf(Json.obj("title", sectionTitle, "rows", items))))));
+  }
+
+  /** Interactive reply buttons (24-hour window only), at most three. */
+  public Result sendButtons(String to, String body, java.util.List<Choice> buttons) {
+    tools.jackson.databind.node.ArrayNode items = Json.arr();
+    for (Choice button : buttons) items.add(Json.obj("type", "reply", "reply", Json.obj("id", button.id(), "title", button.title())));
+    return post(Json.obj("messaging_product", "whatsapp", "recipient_type", "individual", "to", normalizePhone(to), "type", "interactive",
+      "interactive", Json.obj("type", "button", "body", Json.obj("text", body), "action", Json.obj("buttons", items))));
+  }
+
   /** Authentication template (category AUTHENTICATION, "Copy code" button) that carries booking OTPs. */
   public static final String OTP_TEMPLATE = "rtr_otp";
   public static final String OTP_TEMPLATE_LANGUAGE = "en";
