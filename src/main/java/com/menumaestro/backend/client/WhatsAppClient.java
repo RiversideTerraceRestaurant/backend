@@ -80,6 +80,17 @@ public class WhatsAppClient {
       "interactive", Json.obj("type", "button", "body", Json.obj("text", body), "action", Json.obj("buttons", items))));
   }
 
+  /** Published WhatsApp Flow with the one-screen rating form (deployment/whatsapp/rtr_rating.flow.json). */
+  public static final String RATING_FLOW = "rtr_rating";
+
+  /** A message whose button opens a published Flow (24-hour window only). */
+  public Result sendFlow(String to, String flowName, String body, String cta) {
+    return post(Json.obj("messaging_product", "whatsapp", "recipient_type", "individual", "to", normalizePhone(to), "type", "interactive",
+      "interactive", Json.obj("type", "flow", "body", Json.obj("text", body),
+        "action", Json.obj("name", "flow", "parameters", Json.obj("flow_message_version", "3", "flow_name", flowName, "flow_cta", cta,
+          "flow_action", "navigate", "flow_action_payload", Json.obj("screen", "RATE"))))));
+  }
+
   /** Authentication template (category AUTHENTICATION, "Copy code" button) that carries booking OTPs. */
   public static final String OTP_TEMPLATE = "rtr_otp";
   public static final String OTP_TEMPLATE_LANGUAGE = "en";

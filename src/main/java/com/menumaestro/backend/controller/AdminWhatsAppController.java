@@ -38,7 +38,8 @@ public class AdminWhatsAppController {
 
   static final Schema RATING = Z.object()
     .field("to", Z.string().trim().regex(PHONE, "Enter a phone number with country code, e.g. 84901234567."))
-    .field("language", Z.enumOf("en").withDefault(() -> Json.node("en")));
+    .field("language", Z.enumOf("en").withDefault(() -> Json.node("en")))
+    .field("form", Z.bool().withDefault(() -> Json.node(false)));
 
   private final WhatsAppService whatsapp;
   private final String siteUrl;
@@ -80,7 +81,8 @@ public class AdminWhatsAppController {
   @PostMapping("/rating")
   public ResponseEntity<String> rating(HttpServletRequest request) {
     JsonNode input = RATING.parse(RequestBodies.json(request));
-    WhatsAppClient.Result result = whatsapp.askRating(WhatsAppClient.normalizePhone(Json.str(input, "to")), Json.str(input, "language"));
+    String to = WhatsAppClient.normalizePhone(Json.str(input, "to"));
+    WhatsAppClient.Result result = Json.bool(input, "form") ? whatsapp.askRatingForm(to) : whatsapp.askRating(to, Json.str(input, "language"));
     return Responses.status(result.ok() ? 200 : 502, result.toJson());
   }
 

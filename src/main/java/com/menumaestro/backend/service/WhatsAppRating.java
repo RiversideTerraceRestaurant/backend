@@ -160,6 +160,36 @@ final class WhatsAppRating {
     return false;
   }
 
+  /** The one-screen rating form (WhatsApp Flow): stars, reason chips for that score, comment. */
+  WhatsAppClient.Result askWithForm(String phone) {
+    String body = "Thank you for dining at Riverside Terrace! It takes 10 seconds to tell us how it went.";
+    WhatsAppClient.Result result = client.sendFlow(phone, WhatsAppClient.RATING_FLOW, body, "Rate your visit");
+    log(phone, body + " [rating form]", result);
+    return result;
+  }
+
+  private static List<String> strings(tools.jackson.databind.JsonNode value) {
+    List<String> out = new java.util.ArrayList<>();
+    if (value != null && value.isArray()) for (tools.jackson.databind.JsonNode item : value) if (item.isString()) out.add(item.stringValue());
+    return out;
+  }
+
+  /** A submitted rating form; the reply is a short thank-you that fits the score. */
+  void onForm(String phone, String responseJson) {
+    tools.jackson.databind.JsonNode form = Json.parse(responseJson);
+    int stars = Integer.parseInt(Json.str(form, "stars", "0"));
+    String group = stars == 4 ? "minor" : stars == 3 ? "medium" : "serious_" + stars;
+    List<String> reasons = strings(form.get(group));
+    tools.jackson.databind.JsonNode callbackValue = form.get("callback_" + stars);
+    boolean callback = callbackValue != null && (callbackValue.isBoolean() ? callbackValue.booleanValue() : "true".equals(Json.jsString(callbackValue)));
+    String comment = Json.str(form, "comment", "").trim();
+    record.accept(Json.obj("direction", "rating", "phone", phone, "stars", stars, "reason", reasons.isEmpty() ? null : String.join(", ", reasons),
+      "text", (callback ? "Wants a call from the manager. " : "") + comment, "mode", "form"));
+    Copy copy = COPY.get("en");
+    String reply = stars == 5 ? copy.thanks5() : callback ? copy.managerYes() : stars <= 2 ? copy.managerNo() : copy.thanksReason();
+    log(phone, reply, client.sendText(phone, reply));
+  }
+
   /** "Something else": the guest's next text is feedback, not a question for RTR AI. */
   boolean onText(String phone, String text) {
     Integer stars;

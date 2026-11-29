@@ -129,6 +129,17 @@ public class WhatsAppService {
           } else if ("interactive".equals(type)) {
             // A tap on a list row or reply button (the rating flow).
             JsonNode interactive = Json.get(message, "interactive");
+            JsonNode form = Json.get(interactive, "nfm_reply");
+            if (form != null) {
+              // The rating form (WhatsApp Flow) was submitted.
+              String answers = Json.str(form, "response_json", "{}");
+              record(Json.obj("direction", "in", "phone", from, "name", name, "text", "[rating form sent]", "mode", "rating", "simulated", false));
+              Async.EXECUTOR.submit(() -> {
+                try { rating.onForm(from, answers); }
+                catch (RuntimeException error) { record(Json.obj("direction", "error", "phone", from, "error", "Rating form: " + error.getMessage())); }
+              });
+              continue;
+            }
             JsonNode reply = Json.get(interactive, "list_reply") != null ? Json.get(interactive, "list_reply") : Json.get(interactive, "button_reply");
             String choiceId = Json.str(reply, "id");
             String title = Json.str(reply, "title", "");
@@ -244,6 +255,9 @@ public class WhatsAppService {
 
   /** Asks the guest for a 1–5 star rating (interactive list, so only within 24 hours of their last message). */
   public WhatsAppClient.Result askRating(String phone, String language) { return rating.ask(phone, language); }
+
+  /** Sends the one-screen rating form (WhatsApp Flow `rtr_rating`, must be published). */
+  public WhatsAppClient.Result askRatingForm(String phone) { return rating.askWithForm(phone); }
 
   public WhatsAppClient.Result sendTemplate(String phone, String template, String language) {
     WhatsAppClient.Result result = client.sendTemplate(phone, template, language);

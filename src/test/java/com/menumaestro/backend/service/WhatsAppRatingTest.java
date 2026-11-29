@@ -50,4 +50,21 @@ class WhatsAppRatingTest {
     assertEquals("Music was too loud", Json.str(ratings().get(0), "text"));
     assertFalse(rating.onText("84900000003", "What time do you open?"));
   }
+
+  @Test
+  void ratingFormKeepsTheChipsForThatScoreAndTheCallBack() {
+    rating.onForm("84900000004", "{\"stars\":\"2\",\"serious_2\":[\"hygiene\",\"bill\"],\"minor\":[\"wait\"],\"callback_2\":true,\"comment\":\"Sticky table\"}");
+    ObjectNode result = ratings().get(0);
+    assertEquals(2, result.get("stars").asInt());
+    assertEquals("hygiene, bill", Json.str(result, "reason"));
+    assertEquals("Wants a call from the manager. Sticky table", Json.str(result, "text"));
+    assertTrue(Json.str(log.get(log.size() - 1), "text").startsWith("Our manager will contact you"));
+  }
+
+  @Test
+  void fiveStarFormJustSaysThanks() {
+    rating.onForm("84900000005", "{\"stars\":\"5\",\"comment\":\"\"}");
+    assertEquals(5, ratings().get(0).get("stars").asInt());
+    assertTrue(Json.str(log.get(log.size() - 1), "text").startsWith("Thank you so much"));
+  }
 }
