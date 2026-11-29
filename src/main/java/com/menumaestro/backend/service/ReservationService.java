@@ -19,6 +19,7 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.menumaestro.backend.client.WhatsAppClient;
 import com.menumaestro.backend.client.supabase.PostgrestQuery;
 import com.menumaestro.backend.client.supabase.PostgrestResult;
 import com.menumaestro.backend.client.supabase.SupabaseClient;
@@ -44,13 +45,15 @@ public class ReservationService {
 
   private final SupabaseClient db;
   private final Mailer mailer;
+  private final WhatsAppClient whatsapp;
   private final String timeZone;
   private final Supplier<Instant> clock;
   private final BookingEvents events = new BookingEvents();
 
-  public ReservationService(SupabaseClient db, Mailer mailer, String timeZone, Supplier<Instant> clock) {
+  public ReservationService(SupabaseClient db, Mailer mailer, WhatsAppClient whatsapp, String timeZone, Supplier<Instant> clock) {
     this.db = db;
     this.mailer = mailer;
+    this.whatsapp = whatsapp;
     this.timeZone = timeZone == null ? "Asia/Ho_Chi_Minh" : timeZone;
     this.clock = clock;
   }
@@ -216,6 +219,32 @@ public class ReservationService {
     return result;
   }
 
+  /** Bookings without a real email (placeholder) were made with a WhatsApp number. */
+  private static boolean viaWhatsApp(JsonNode booking) { return !ReservationRules.realEmail(Json.str(booking, "customerEmail")); }
+
+  /** Sends the code to the guest's WhatsApp, or by email when they gave an email. */
+  private void sendOtp(ObjectNode booking, String otp) {
+    long id = booking.get("id").asLong();
+    if (viaWhatsApp(booking)) {
+      WhatsAppClient.Result result = whatsapp.sendOtp(Json.str(booking, "customerPhone"), otp);
+      if (result.ok()) return;
+      log.warn(Json.stringify(Json.obj("event", "booking.otp_whatsapp_failed", "bookingId", id, "error", result.error())));
+      throw new ApiException(502, "We could not send the code to this WhatsApp number. Please check it, or use your email instead.");
+    }
+    try {
+      mailer.send("otp", booking, Map.of("otp", otp));
+    } catch (Exception error) {
+      log.warn(Json.stringify(Json.obj("event", "booking.otp_email_failed", "bookingId", id, "error", error.getMessage())));
+      throw new ApiException(502, "We could not send the verification email. Please check the address and try again.");
+    }
+  }
+
+  private static ObjectNode otpResponse(JsonNode booking, String verificationId, String expiresAt) {
+    boolean whatsApp = viaWhatsApp(booking);
+    return Json.obj("bookingId", booking.get("id"), "verificationId", verificationId, "channel", whatsApp ? "whatsapp" : "email",
+      "destination", booking.get(whatsApp ? "customerPhone" : "customerEmail"), "email", whatsApp ? null : booking.get("customerEmail"), "expiresAt", expiresAt);
+  }
+
   private String otp() { return Js.padStart(String.valueOf(RANDOM.nextInt(1_000_000)), 6, '0'); }
 
   public ObjectNode requestOtp(JsonNode input) {
@@ -224,26 +253,33 @@ public class ReservationService {
     ReservationRules.validateNotPast(Json.str(input, "bookingDate"), Json.str(input, "startTime"), restaurantNow());
     int guests = input.get("numberOfGuests").asInt();
     if (guests > ReservationRules.MAX_ONLINE_GUESTS) throw bad("Online booking supports up to 6 guests. Please contact the restaurant for larger parties.");
-    if (!mailer.configured()) throw new ApiException(503, "Online booking is temporarily unavailable. Please contact the restaurant.");
+    String email = Json.str(input, "customerEmail", "");
+    String phone = Json.str(input, "customerPhone", "");
+    boolean byWhatsApp = email.isEmpty();
+    if (byWhatsApp && phone.isEmpty()) throw bad("Enter your WhatsApp number or email.");
+    if (byWhatsApp ? whatsapp == null || !whatsapp.account().canSend() : !mailer.configured()) {
+      throw new ApiException(503, "Online booking is temporarily unavailable. Please contact the restaurant.");
+    }
     List<Long> tableIds = ids(input.get("tableIds"));
     ReservationRules.validateTablesForBooking(loadTables(tableIds), Json.str(input, "area"), guests);
     String otp = otp();
     String expiresAt = iso(clock.get().plusSeconds(ReservationRules.OTP_TTL_SECONDS));
     String verificationId = UUID.randomUUID().toString();
     long id = save(null, Json.obj(
-      "customer_name", input.get("customerName"), "customer_phone", input.get("customerPhone"), "customer_email", input.get("customerEmail"),
+      "customer_name", input.get("customerName"),
+      "customer_phone", byWhatsApp ? "+" + WhatsAppClient.internationalPhone(phone) : ReservationRules.PLACEHOLDER_PHONE,
+      "customer_email", byWhatsApp ? ReservationRules.PLACEHOLDER_EMAIL : email,
       "booking_date", input.get("bookingDate"), "start_time", input.get("startTime"), "end_time", input.get("endTime"), "number_of_guests", input.get("numberOfGuests"),
       "area", input.get("area"), "note", input.get("note"), "status", "PENDING", "email_verified", false, "verification_id", verificationId,
       "otp_hash", ReservationRules.hashOtp(otp), "otp_expires_at", expiresAt), tableIds, "day", true);
     ObjectNode booking = booking(id);
     try {
-      mailer.send("otp", booking, Map.of("otp", otp));
-    } catch (Exception error) {
+      sendOtp(booking, otp);
+    } catch (ApiException error) {
       requireDb().from("bookings").update(Json.obj("status", "CANCELLED")).eq("id", id).execute();
-      log.warn(Json.stringify(Json.obj("event", "booking.otp_email_failed", "bookingId", id, "error", error.getMessage())));
-      throw new ApiException(502, "We could not send the verification email. Please check the address and try again.");
+      throw error;
     }
-    return Json.obj("bookingId", id, "verificationId", verificationId, "email", booking.get("customerEmail"), "expiresAt", expiresAt);
+    return otpResponse(booking, verificationId, expiresAt);
   }
 
   public ObjectNode resendOtp(JsonNode input) {
@@ -261,9 +297,8 @@ public class ReservationService {
     unwrapDb(requireDb().from("bookings").update(Json.obj("verification_id", nextId, "otp_hash", ReservationRules.hashOtp(otp), "otp_expires_at", expiresAt,
       "otp_attempt_count", 0, "otp_resend_count", resends + 1)).eq("id", id).eq("email_verified", false).execute());
     ObjectNode booking = booking(id);
-    try { mailer.send("otp", booking, Map.of("otp", otp)); }
-    catch (Exception error) { throw new ApiException(502, "We could not send the verification email. Please try again."); }
-    return Json.obj("bookingId", booking.get("id"), "verificationId", nextId, "email", booking.get("customerEmail"), "expiresAt", expiresAt);
+    sendOtp(booking, otp);
+    return otpResponse(booking, nextId, expiresAt);
   }
 
   public ObjectNode verifyOtp(JsonNode input) {

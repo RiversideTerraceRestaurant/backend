@@ -55,7 +55,10 @@ public final class ReservationSchemas {
     .field("guests", Z.coerceNumber().integer().min(1).max(ReservationRules.MAX_ONLINE_GUESTS));
 
   public static final Schema REQUEST_OTP = Z.object()
-    .field("customerName", Z.string().trim().min(1).max(120)).field("customerPhone", phone()).field("customerEmail", email())
+    .field("customerName", Z.string().trim().min(1).max(120))
+    // One contact is enough: a WhatsApp number (OTP by WhatsApp) or an email (OTP by email).
+    .field("customerPhone", Z.union(phone(), Z.literal("")).nullish())
+    .field("customerEmail", Z.union(email(), Z.literal("")).nullish())
     .field("bookingDate", date()).field("startTime", time()).field("endTime", time())
     .field("numberOfGuests", Z.number().integer().min(1).max(200))
     .field("area", area()).field("note", optionalText(1000)).field("tableIds", tableIds());

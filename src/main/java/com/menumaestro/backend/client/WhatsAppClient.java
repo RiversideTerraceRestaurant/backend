@@ -56,6 +56,29 @@ public class WhatsAppClient {
       "template", Json.obj("name", name, "language", Json.obj("code", language))));
   }
 
+  /** Authentication template (category AUTHENTICATION, "Copy code" button) that carries booking OTPs. */
+  public static final String OTP_TEMPLATE = "rtr_otp";
+  public static final String OTP_TEMPLATE_LANGUAGE = "en";
+
+  /**
+   * Sends a one-time code. The approved authentication template works for any guest; when it does not
+   * exist yet (code 132001) a plain text is tried, which only arrives if the guest wrote within 24 hours.
+   */
+  public Result sendOtp(String to, String code) {
+    Result template = post(Json.obj("messaging_product", "whatsapp", "to", normalizePhone(to), "type", "template",
+      "template", Json.obj("name", OTP_TEMPLATE, "language", Json.obj("code", OTP_TEMPLATE_LANGUAGE), "components", Json.arrOf(
+        Json.obj("type", "body", "parameters", Json.arrOf(Json.obj("type", "text", "text", code))),
+        Json.obj("type", "button", "sub_type", "url", "index", "0", "parameters", Json.arrOf(Json.obj("type", "text", "text", code)))))));
+    if (template.ok() || template.error() == null || !template.error().contains("132001")) return template;
+    return sendText(to, "Riverside Terrace: your booking code is " + code + ". It expires in 2 minutes.");
+  }
+
+  /** WhatsApp number in international digits; a local Vietnamese number (0xxxxxxxxx) gets the 84 country code. */
+  public static String internationalPhone(String phone) {
+    String digits = normalizePhone(phone);
+    return digits.startsWith("0") ? "84" + digits.substring(1) : digits;
+  }
+
   private Result post(ObjectNode payload) {
     if (!account.canSend()) return new Result(false, 503, null, "WhatsApp sending is not configured (WA_ACCESS_TOKEN, WA_PHONE_NUMBER_ID).");
     String url = "https://graph.facebook.com/" + account.graphVersion() + "/" + account.phoneNumberId() + "/messages";

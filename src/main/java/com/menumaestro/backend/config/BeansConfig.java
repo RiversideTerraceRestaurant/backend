@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import com.menumaestro.backend.client.AiClient;
+import com.menumaestro.backend.client.WhatsAppClient;
 import com.menumaestro.backend.client.supabase.SupabaseClient;
 import com.menumaestro.backend.repository.KnowledgeStore;
 import com.menumaestro.backend.service.PushService;
@@ -46,8 +47,8 @@ public class BeansConfig {
   Mailer mailer(AppConfig config) { return Mailer.create(config); }
 
   @Bean
-  ReservationService reservationService(AppConfig config, ServiceDatabase database, Mailer mailer) {
-    return new ReservationService(database.client(), mailer, config.timeZone(), Instant::now);
+  ReservationService reservationService(AppConfig config, ServiceDatabase database, Mailer mailer, WhatsAppClient whatsapp) {
+    return new ReservationService(database.client(), mailer, whatsapp, config.timeZone(), Instant::now);
   }
 
   @Bean
