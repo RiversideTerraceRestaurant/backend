@@ -135,6 +135,11 @@ PY
 }
 upsert_env CLOUDINARY_URL "${CLOUDINARY_URL:-}"
 upsert_env PUBLIC_SITE_URL "${PUBLIC_SITE_URL:-}"
+# WhatsApp Cloud API (RTR AI on WhatsApp, tested on /wa/test).
+upsert_env WA_ACCESS_TOKEN "${WA_ACCESS_TOKEN:-}"
+upsert_env WA_PHONE_NUMBER_ID "${WA_PHONE_NUMBER_ID:-}"
+upsert_env WA_VERIFY_TOKEN "${WA_VERIFY_TOKEN:-}"
+upsert_env WA_APP_SECRET "${WA_APP_SECRET:-}"
 
 # .env and the persistent knowledge file remain on the server.
 git switch --detach "$revision"

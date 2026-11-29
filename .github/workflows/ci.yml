@@ -58,5 +58,9 @@ jobs:
       - name: Deploy backend and verify health
         env:
           CLOUDINARY_URL: ${{ secrets.CLOUDINARY_URL }}
+          WA_ACCESS_TOKEN: ${{ secrets.WA_ACCESS_TOKEN }}
+          WA_PHONE_NUMBER_ID: ${{ secrets.WA_PHONE_NUMBER_ID }}
+          WA_VERIFY_TOKEN: ${{ secrets.WA_VERIFY_TOKEN }}
+          WA_APP_SECRET: ${{ secrets.WA_APP_SECRET }}
           PUBLIC_SITE_URL: https://mingsensei.site
         run: bash deployment/deploy.sh "$GITHUB_SHA" "$PWD/build/menu-maestro-backend.jar"
