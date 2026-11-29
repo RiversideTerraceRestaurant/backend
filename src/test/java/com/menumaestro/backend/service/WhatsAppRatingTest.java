@@ -33,13 +33,13 @@ class WhatsAppRatingTest {
 
   @Test
   void lowScoresAskForASeriousReasonThenOfferTheManager() {
-    rating.ask("84900000002", "vi");
+    rating.ask("84900000002", "en");
     rating.onChoice("84900000002", "rate:2", "⭐⭐");
     assertTrue(Json.str(log.get(log.size() - 1), "text").contains("[reasons for 2⭐]"));
-    rating.onChoice("84900000002", "why:2:hygiene", "Vệ sinh kém");
+    rating.onChoice("84900000002", "why:2:hygiene", "Hygiene or cleanliness");
     assertEquals("hygiene", Json.str(ratings().get(ratings().size() - 1), "reason"));
-    assertTrue(Json.str(log.get(log.size() - 1), "text").contains("quản lý"));
-    rating.onChoice("84900000002", "mgr:yes:2", "Có, liên hệ tôi");
+    assertTrue(Json.str(log.get(log.size() - 1), "text").contains("manager"));
+    rating.onChoice("84900000002", "mgr:yes:2", "Yes, contact me");
     assertEquals("manager_contact_requested", Json.str(ratings().get(ratings().size() - 1), "reason"));
   }
 

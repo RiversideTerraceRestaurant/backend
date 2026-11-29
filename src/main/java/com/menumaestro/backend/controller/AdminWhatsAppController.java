@@ -38,7 +38,7 @@ public class AdminWhatsAppController {
 
   static final Schema RATING = Z.object()
     .field("to", Z.string().trim().regex(PHONE, "Enter a phone number with country code, e.g. 84901234567."))
-    .field("language", Z.enumOf("en", "vi").withDefault(() -> Json.node("en")));
+    .field("language", Z.enumOf("en").withDefault(() -> Json.node("en")));
 
   private final WhatsAppService whatsapp;
   private final String siteUrl;
