@@ -257,7 +257,7 @@ public class WhatsAppService {
   public WhatsAppClient.Result askRating(String phone, String language) { return rating.ask(phone, language); }
 
   /** Sends the one-screen rating form (WhatsApp Flow `rtr_rating`, must be published). */
-  public WhatsAppClient.Result askRatingForm(String phone) { return rating.askWithForm(phone); }
+  public WhatsAppClient.Result askRatingForm(String phone, boolean draft) { return rating.askWithForm(phone, draft); }
 
   public WhatsAppClient.Result sendTemplate(String phone, String template, String language) {
     WhatsAppClient.Result result = client.sendTemplate(phone, template, language);

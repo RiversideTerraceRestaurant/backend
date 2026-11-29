@@ -5,7 +5,6 @@
       "id": "RATE",
       "title": "Rate your visit",
       "terminal": true,
-      "success": true,
       "layout": {
         "type": "SingleColumnLayout",
         "children": [
@@ -47,171 +46,115 @@
             ]
           },
           {
-            "type": "Switch",
-            "value": "${form.stars}",
-            "cases": {
-              "4": [
-                {
-                  "type": "ChipsSelector",
-                  "name": "minor",
-                  "label": "What could be better?",
-                  "description": "Tap all that apply",
-                  "required": false,
-                  "data-source": [
-                    {
-                      "id": "wait",
-                      "title": "⏱️ Waited a bit"
-                    },
-                    {
-                      "id": "temp",
-                      "title": "🍝 Food not hot"
-                    },
-                    {
-                      "id": "detail",
-                      "title": "🍴 Small mistake"
-                    },
-                    {
-                      "id": "table",
-                      "title": "🪑 Table or seat"
-                    },
-                    {
-                      "id": "other",
-                      "title": "💬 Something else"
-                    }
-                  ]
-                }
-              ],
-              "3": [
-                {
-                  "type": "ChipsSelector",
-                  "name": "medium",
-                  "label": "What could be better?",
-                  "description": "Tap all that apply",
-                  "required": false,
-                  "data-source": [
-                    {
-                      "id": "wait",
-                      "title": "⏱️ Long wait"
-                    },
-                    {
-                      "id": "taste",
-                      "title": "🍝 Taste or portion"
-                    },
-                    {
-                      "id": "service",
-                      "title": "🙋 Slow service"
-                    },
-                    {
-                      "id": "noise",
-                      "title": "🔊 Noise or heat"
-                    },
-                    {
-                      "id": "value",
-                      "title": "💸 Price vs. quality"
-                    },
-                    {
-                      "id": "other",
-                      "title": "💬 Something else"
-                    }
-                  ]
-                }
-              ],
-              "2": [
-                {
-                  "type": "ChipsSelector",
-                  "name": "serious_2",
-                  "label": "What went wrong?",
-                  "description": "Tap all that apply",
-                  "required": false,
-                  "data-source": [
-                    {
-                      "id": "food",
-                      "title": "🤢 Food quality"
-                    },
-                    {
-                      "id": "staff",
-                      "title": "😠 Rude staff"
-                    },
-                    {
-                      "id": "hygiene",
-                      "title": "🧽 Cleanliness"
-                    },
-                    {
-                      "id": "bill",
-                      "title": "🧾 Wrong bill"
-                    },
-                    {
-                      "id": "booking",
-                      "title": "📅 Booking not kept"
-                    },
-                    {
-                      "id": "wait",
-                      "title": "⏳ Very long wait"
-                    },
-                    {
-                      "id": "other",
-                      "title": "💬 Something else"
-                    }
-                  ]
-                },
-                {
-                  "type": "OptIn",
-                  "name": "callback_2",
-                  "label": "Please ask the manager to call me"
-                }
-              ],
-              "1": [
-                {
-                  "type": "ChipsSelector",
-                  "name": "serious_1",
-                  "label": "What went wrong?",
-                  "description": "Tap all that apply",
-                  "required": false,
-                  "data-source": [
-                    {
-                      "id": "food",
-                      "title": "🤢 Food quality"
-                    },
-                    {
-                      "id": "staff",
-                      "title": "😠 Rude staff"
-                    },
-                    {
-                      "id": "hygiene",
-                      "title": "🧽 Cleanliness"
-                    },
-                    {
-                      "id": "bill",
-                      "title": "🧾 Wrong bill"
-                    },
-                    {
-                      "id": "booking",
-                      "title": "📅 Booking not kept"
-                    },
-                    {
-                      "id": "wait",
-                      "title": "⏳ Very long wait"
-                    },
-                    {
-                      "id": "other",
-                      "title": "💬 Something else"
-                    }
-                  ]
-                },
-                {
-                  "type": "OptIn",
-                  "name": "callback_1",
-                  "label": "Please ask the manager to call me"
-                }
-              ]
-            }
+            "type": "ChipsSelector",
+            "name": "minor",
+            "label": "What could be better?",
+            "description": "Tap all that apply",
+            "visible": "`${form.stars} == '4'`",
+            "data-source": [
+              {
+                "id": "wait",
+                "title": "⏱️ Waited a bit"
+              },
+              {
+                "id": "temp",
+                "title": "🍝 Food not hot"
+              },
+              {
+                "id": "detail",
+                "title": "🍴 Small mistake"
+              },
+              {
+                "id": "table",
+                "title": "🪑 Table or seat"
+              },
+              {
+                "id": "other",
+                "title": "💬 Something else"
+              }
+            ]
+          },
+          {
+            "type": "ChipsSelector",
+            "name": "medium",
+            "label": "What could be better?",
+            "description": "Tap all that apply",
+            "visible": "`${form.stars} == '3'`",
+            "data-source": [
+              {
+                "id": "wait",
+                "title": "⏱️ Long wait"
+              },
+              {
+                "id": "taste",
+                "title": "🍝 Taste or portion"
+              },
+              {
+                "id": "service",
+                "title": "🙋 Slow service"
+              },
+              {
+                "id": "noise",
+                "title": "🔊 Noise or heat"
+              },
+              {
+                "id": "value",
+                "title": "💸 Price vs. quality"
+              },
+              {
+                "id": "other",
+                "title": "💬 Something else"
+              }
+            ]
+          },
+          {
+            "type": "ChipsSelector",
+            "name": "serious",
+            "label": "What went wrong?",
+            "description": "Tap all that apply",
+            "visible": "`${form.stars} == '1' || ${form.stars} == '2'`",
+            "data-source": [
+              {
+                "id": "food",
+                "title": "🤢 Food quality"
+              },
+              {
+                "id": "staff",
+                "title": "😠 Rude staff"
+              },
+              {
+                "id": "hygiene",
+                "title": "🧽 Cleanliness"
+              },
+              {
+                "id": "bill",
+                "title": "🧾 Wrong bill"
+              },
+              {
+                "id": "booking",
+                "title": "📅 Booking not kept"
+              },
+              {
+                "id": "wait",
+                "title": "⏳ Very long wait"
+              },
+              {
+                "id": "other",
+                "title": "💬 Something else"
+              }
+            ]
+          },
+          {
+            "type": "OptIn",
+            "name": "callback",
+            "label": "Please ask the manager to call me",
+            "visible": "`${form.stars} == '1' || ${form.stars} == '2'`"
           },
           {
             "type": "TextArea",
             "name": "comment",
             "label": "Comment (optional)",
-            "required": false,
-            "max-length": "500"
+            "required": false
           },
           {
             "type": "Footer",
@@ -222,10 +165,8 @@
                 "stars": "${form.stars}",
                 "minor": "${form.minor}",
                 "medium": "${form.medium}",
-                "serious_2": "${form.serious_2}",
-                "serious_1": "${form.serious_1}",
-                "callback_2": "${form.callback_2}",
-                "callback_1": "${form.callback_1}",
+                "serious": "${form.serious}",
+                "callback": "${form.callback}",
                 "comment": "${form.comment}"
               }
             }

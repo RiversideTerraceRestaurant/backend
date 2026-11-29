@@ -161,10 +161,10 @@ final class WhatsAppRating {
   }
 
   /** The one-screen rating form (WhatsApp Flow): stars, reason chips for that score, comment. */
-  WhatsAppClient.Result askWithForm(String phone) {
+  WhatsAppClient.Result askWithForm(String phone, boolean draft) {
     String body = "Thank you for dining at Riverside Terrace! It takes 10 seconds to tell us how it went.";
-    WhatsAppClient.Result result = client.sendFlow(phone, WhatsAppClient.RATING_FLOW, body, "Rate your visit");
-    log(phone, body + " [rating form]", result);
+    WhatsAppClient.Result result = client.sendFlow(phone, WhatsAppClient.RATING_FLOW, body, "Rate your visit", draft);
+    log(phone, body + (draft ? " [rating form, draft]" : " [rating form]"), result);
     return result;
   }
 
@@ -178,9 +178,9 @@ final class WhatsAppRating {
   void onForm(String phone, String responseJson) {
     tools.jackson.databind.JsonNode form = Json.parse(responseJson);
     int stars = Integer.parseInt(Json.str(form, "stars", "0"));
-    String group = stars == 4 ? "minor" : stars == 3 ? "medium" : "serious_" + stars;
+    String group = stars == 4 ? "minor" : stars == 3 ? "medium" : "serious";
     List<String> reasons = strings(form.get(group));
-    tools.jackson.databind.JsonNode callbackValue = form.get("callback_" + stars);
+    tools.jackson.databind.JsonNode callbackValue = stars <= 2 ? form.get("callback") : null;
     boolean callback = callbackValue != null && (callbackValue.isBoolean() ? callbackValue.booleanValue() : "true".equals(Json.jsString(callbackValue)));
     String comment = Json.str(form, "comment", "").trim();
     record.accept(Json.obj("direction", "rating", "phone", phone, "stars", stars, "reason", reasons.isEmpty() ? null : String.join(", ", reasons),

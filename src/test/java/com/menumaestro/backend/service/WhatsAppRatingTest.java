@@ -53,7 +53,7 @@ class WhatsAppRatingTest {
 
   @Test
   void ratingFormKeepsTheChipsForThatScoreAndTheCallBack() {
-    rating.onForm("84900000004", "{\"stars\":\"2\",\"serious_2\":[\"hygiene\",\"bill\"],\"minor\":[\"wait\"],\"callback_2\":true,\"comment\":\"Sticky table\"}");
+    rating.onForm("84900000004", "{\"stars\":\"2\",\"serious\":[\"hygiene\",\"bill\"],\"minor\":[\"wait\"],\"callback\":true,\"comment\":\"Sticky table\"}");
     ObjectNode result = ratings().get(0);
     assertEquals(2, result.get("stars").asInt());
     assertEquals("hygiene, bill", Json.str(result, "reason"));
