@@ -189,8 +189,50 @@ public class ReservationService {
     return Json.bool(booking, "email_verified") || parseTimestamp(Json.str(booking, "otp_expires_at")) > time;
   }
 
-  /** Tables of an area with their status at that time. */
-  public List<ObjectNode> availability(String area, String date, String startTime, String endTime) {
+  private static List<Integer> numbersOf(List<? extends JsonNode> tables) {
+    return tables.stream().map(table -> (int) ReservationRules.tableNumberValue(table)).sorted().toList();
+  }
+
+  /** Terrace parties holding tables, with their table numbers looked up from `numberById`. */
+  private static List<ReservationRules.TerraceParty> terraceParties(JsonNode bookings, Long excludeId, Map<Long, Integer> numberById, java.util.function.Predicate<JsonNode> holding) {
+    List<ReservationRules.TerraceParty> parties = new ArrayList<>();
+    for (JsonNode booking : bookings) {
+      if (!"TERRACE".equals(Json.str(booking, "area")) || !holding.test(booking)) continue;
+      if (excludeId != null && excludeId == booking.get("id").asLong()) continue;
+      List<Integer> numbers = new ArrayList<>();
+      for (JsonNode link : Json.list(booking.get("booking_tables"))) {
+        Integer number = numberById.get(link.get("table_id").asLong());
+        if (number != null) numbers.add(number);
+      }
+      if (!numbers.isEmpty()) parties.add(new ReservationRules.TerraceParty(Json.str(booking, "start_time"), Json.str(booking, "end_time"), numbers));
+    }
+    return parties;
+  }
+
+  private static Map<Long, Integer> terraceNumbers(JsonNode tableRows) {
+    Map<Long, Integer> numbers = new HashMap<>();
+    for (JsonNode row : tableRows) numbers.put(row.get("id").asLong(), (int) ReservationRules.tableNumberValue(ReservationRules.toTable(row)));
+    return numbers;
+  }
+
+  /** Rejects a terrace booking on `numbers` when the terrace furniture can no longer be laid out at that time. */
+  private void assertTerraceSplit(Long excludeId, String area, String date, String startTime, String endTime, List<Integer> numbers) {
+    if (!"TERRACE".equals(area)) return;
+    CompletableFuture<PostgrestResult> tables = CompletableFuture.supplyAsync(() ->
+      requireDb().from("restaurant_tables").select("*").eq("area", "TERRACE").execute(), Async.EXECUTOR);
+    JsonNode bookings = unwrapDb(requireDb().from("bookings").select("id, area, status, start_time, end_time, email_verified, otp_expires_at, booking_tables(table_id)")
+      .eq("booking_date", date).eq("area", "TERRACE").in("status", ReservationRules.BLOCKING).execute());
+    Map<Long, Integer> numberById = terraceNumbers(unwrapDb(Async.join(tables)));
+    long time = clock.get().toEpochMilli();
+    if (!ReservationRules.terraceSplitAllowed(terraceParties(bookings, excludeId, numberById, booking -> holding(booking, time)), startTime, endTime, numbers)) {
+      throw ReservationRules.terraceFull();
+    }
+  }
+
+  public List<ObjectNode> availability(String area, String date, String startTime, String endTime) { return availability(area, date, startTime, endTime, 1); }
+
+  /** Tables of an area with their status at that time; a free terrace table is FULL when no party of `guests` can be laid out on it. */
+  public List<ObjectNode> availability(String area, String date, String startTime, String endTime, int guests) {
     ReservationRules.validateTimeRange(startTime, endTime);
     ReservationRules.validateNotPast(date, startTime, restaurantNow());
     CompletableFuture<PostgrestResult> tables = CompletableFuture.supplyAsync(() ->
@@ -210,9 +252,24 @@ public class ReservationService {
         if (!"RESERVED".equals(statuses.get(tableId))) statuses.put(tableId, derived);
       }
     }
+    JsonNode tableRows = unwrapDb(tableResult);
+    boolean terrace = "TERRACE".equals(area);
+    Map<Long, Integer> numberById = terrace ? terraceNumbers(tableRows) : Map.of();
+    List<ReservationRules.TerraceParty> parties = terrace ? terraceParties(busyRows, null, numberById, booking -> holding(booking, time)) : List.of();
+    java.util.Set<Integer> free = new java.util.HashSet<>();
+    if (terrace) {
+      for (JsonNode row : tableRows) {
+        long id = row.get("id").asLong();
+        if (!statuses.containsKey(id) && "AVAILABLE".equals(Json.str(row, "status"))) free.add(numberById.get(id));
+      }
+    }
+    int places = ReservationRules.terraceTablesFor(guests);
     List<ObjectNode> result = new ArrayList<>();
-    for (JsonNode row : unwrapDb(tableResult)) {
-      String derived = statuses.get(row.get("id").asLong());
+    for (JsonNode row : tableRows) {
+      long id = row.get("id").asLong();
+      String derived = statuses.get(id);
+      if (derived == null && terrace && "AVAILABLE".equals(Json.str(row, "status"))
+        && !ReservationRules.terraceCanSeat(parties, startTime, endTime, numberById.get(id), places, free)) derived = "FULL";
       result.add(ReservationRules.toTable(row, derived != null ? derived : row.get("status")));
     }
     result.sort(ReservationRules.BY_NUMBER);
@@ -220,13 +277,14 @@ public class ReservationService {
   }
 
   public List<ObjectNode> availability(JsonNode input) {
-    return availability(Json.str(input, "area"), Json.str(input, "date"), Json.str(input, "startTime"), Json.str(input, "endTime"));
+    JsonNode guests = Json.get(input, "guests");
+    return availability(Json.str(input, "area"), Json.str(input, "date"), Json.str(input, "startTime"), Json.str(input, "endTime"), guests == null ? 1 : guests.asInt());
   }
 
   public ObjectNode suggest(JsonNode input) {
     int guests = input.get("guests").asInt();
     for (String candidate : ReservationRules.suggestionAreas(Json.str(input, "seating"), guests)) {
-      List<ObjectNode> available = availability(candidate, Json.str(input, "date"), Json.str(input, "startTime"), Json.str(input, "endTime"))
+      List<ObjectNode> available = availability(candidate, Json.str(input, "date"), Json.str(input, "startTime"), Json.str(input, "endTime"), guests)
         .stream().filter(table -> "AVAILABLE".equals(Json.str(table, "status"))).toList();
       List<ObjectNode> tables = ReservationRules.bestTableGroup(candidate, available, guests);
       if (!tables.isEmpty()) {
@@ -292,7 +350,9 @@ public class ReservationService {
       throw new ApiException(503, "Online booking is temporarily unavailable. Please contact the restaurant.");
     }
     List<Long> tableIds = ids(input.get("tableIds"));
-    ReservationRules.validateTablesForBooking(loadTables(tableIds), Json.str(input, "area"), guests);
+    List<ObjectNode> selected = loadTables(tableIds);
+    ReservationRules.validateTablesForBooking(selected, Json.str(input, "area"), guests);
+    assertTerraceSplit(null, Json.str(input, "area"), Json.str(input, "bookingDate"), Json.str(input, "startTime"), Json.str(input, "endTime"), numbersOf(selected));
     String otp = otp();
     String expiresAt = iso(clock.get().plusSeconds(ReservationRules.OTP_TTL_SECONDS));
     String verificationId = UUID.randomUUID().toString();
@@ -423,7 +483,9 @@ public class ReservationService {
     input = ReservationRules.withFixedEnd(input);
     ReservationRules.validateTimeRange(Json.str(input, "startTime"), Json.str(input, "endTime"));
     List<Long> tableIds = ids(input.get("tableIds"));
-    ReservationRules.validateTablesForBooking(loadTables(tableIds), Json.str(input, "area"), input.get("numberOfGuests").asInt());
+    List<ObjectNode> selected = loadTables(tableIds);
+    ReservationRules.validateTablesForBooking(selected, Json.str(input, "area"), input.get("numberOfGuests").asInt());
+    assertTerraceSplit(null, Json.str(input, "area"), Json.str(input, "bookingDate"), Json.str(input, "startTime"), Json.str(input, "endTime"), numbersOf(selected));
     long id = save(null, Json.obj(
       "customer_name", input.get("customerName"), "customer_phone", orElse(input.get("customerPhone"), ReservationRules.PLACEHOLDER_PHONE),
       "customer_email", orElse(input.get("customerEmail"), ReservationRules.PLACEHOLDER_EMAIL), "booking_date", input.get("bookingDate"),
@@ -439,9 +501,11 @@ public class ReservationService {
     ReservationRules.validateTimeRange(Json.str(input, "startTime"), Json.str(input, "endTime"));
     ObjectNode current = booking(id);
     List<Long> tableIds = ids(input.get("tableIds"));
-    ReservationRules.validateTablesForBooking(loadTables(tableIds), Json.str(input, "area"), input.get("numberOfGuests").asInt());
+    List<ObjectNode> selected = loadTables(tableIds);
+    ReservationRules.validateTablesForBooking(selected, Json.str(input, "area"), input.get("numberOfGuests").asInt());
     // Cancelled and rejected bookings hold no tables; they are checked again when restored.
     if (ReservationRules.BLOCKING.contains(Json.str(input, "status") != null ? Json.str(input, "status") : Json.str(current, "status"))) {
+      assertTerraceSplit(id, Json.str(input, "area"), Json.str(input, "bookingDate"), Json.str(input, "startTime"), Json.str(input, "endTime"), numbersOf(selected));
     }
     save(id, Json.obj(
       "customer_name", input.get("customerName"), "customer_phone", orElse(input.get("customerPhone"), current.get("customerPhone")),
@@ -468,6 +532,7 @@ public class ReservationService {
   public ObjectNode approve(long id) {
     ObjectNode current = booking(id);
     if (!ReservationRules.BLOCKING.contains(Json.str(current, "status"))) {
+      assertTerraceSplit(id, Json.str(current, "area"), Json.str(current, "bookingDate"), Json.str(current, "startTime"), Json.str(current, "endTime"), numbersOf(Json.list(current.get("tables"))));
     }
     transition(id, Json.obj("status", "APPROVED", "approved_at", iso(clock.get())), "overlap", false);
     ObjectNode booking = booking(id);

@@ -39,12 +39,11 @@ public final class ReservationRules {
   /** Last table number of each area's first column; tables can only be joined within one column. */
   static final Map<String, Integer> FIRST_COLUMN_LAST = Map.of("TERRACE", 6, "ROMA", 6, "VERONA", 10, "SORRENTO", 4);
   /**
-   * Fixed terrace layout: T5-T8 are single 2-seat tables for parties of 1-2 guests; T1-T2, T3-T4, T9-T10 and
-   * T11-T12 are fixed 4-seat pairs for parties of 3-4 guests only. The terrace takes no larger party online.
+   * Physical terrace furniture. T1-T12 are 2-seat places; joining them is done with these tables, so the
+   * terrace can be split at most into 4 four-seat and 4 two-seat tables at any one time.
    */
-  private static final List<String> TERRACE_PAIRS = List.of("1,2", "3,4", "9,10", "11,12");
-  private static final List<Integer> TERRACE_SINGLES = List.of(5, 6, 7, 8);
-  static final int TERRACE_MAX_GUESTS = 4;
+  public static final int TERRACE_FOUR_TOPS = 4;
+  public static final int TERRACE_TWO_TOPS = 4;
 
   /** 0 for the first column of the area, 1 for the second. */
   static int columnOf(String area, double number) {
@@ -79,7 +78,6 @@ public final class ReservationRules {
       throw new ApiException(409, "The selected table is no longer available.", "TABLE_NOT_AVAILABLE");
     }
     if (tables.stream().anyMatch(table -> !bookingArea.equals(Json.str(table, "area")))) throw bad("Selected table does not belong to the selected area.");
-    if ("TERRACE".equals(bookingArea)) validateTerraceTables(tables, guests);
     int total = capacity(tables);
     if (total > MAX_SELECTED_CAPACITY) throw bad("Selected tables may have a combined capacity of at most 6.");
     if (total < guests) throw bad("Selected table capacity is not enough for this party size.");
@@ -95,22 +93,6 @@ public final class ReservationRules {
       throw bad("V11-12, V13-14 and V15-16 are fixed pairs and cannot be split or joined.");
     }
     if (hasSpareTable(tables, guests)) throw bad("Only the required number of consecutively numbered tables may be joined.");
-  }
-
-  /** Terrace parties of 1-2 take one of T5-T8; parties of 3-4 take one fixed pair; nothing larger fits. */
-  private static void validateTerraceTables(List<ObjectNode> tables, int guests) {
-    if (guests > TERRACE_MAX_GUESTS) throw bad("The terrace seats parties of up to 4 guests online. Please choose another area or contact the restaurant.");
-    List<Double> numbers = tables.stream().map(ReservationRules::tableNumberValue).sorted().toList();
-    if (guests <= 2) {
-      if (tables.size() != 1 || !TERRACE_SINGLES.contains((int) (double) numbers.get(0))) {
-        throw bad("Parties of 1-2 guests on the terrace can book one of the 2-seat tables T5, T6, T7 or T8.");
-      }
-      return;
-    }
-    String joined = String.join(",", numbers.stream().map(com.menumaestro.backend.util.Js::numberToString).toList());
-    if (!TERRACE_PAIRS.contains(joined)) {
-      throw bad("Parties of 3-4 guests on the terrace book one of the fixed 4-seat pairs T1-T2, T3-T4, T9-T10 or T11-T12.");
-    }
   }
 
   /** Areas searched by "suggest best table", in priority order. */
@@ -139,17 +121,6 @@ public final class ReservationRules {
       int total = capacity(group);
       return total >= guests && total <= MAX_SELECTED_CAPACITY && !hasSpareTable(group, guests);
     };
-    if ("TERRACE".equals(bookingArea)) {
-      if (guests > TERRACE_MAX_GUESTS) return List.of();
-      // Closest to the view first.
-      int[][] options = guests <= 2 ? new int[][] {{6}, {7}, {5}, {8}} : new int[][] {{3, 4}, {9, 10}, {1, 2}, {11, 12}};
-      for (int[] option : options) {
-        List<ObjectNode> group = new ArrayList<>();
-        for (int number : option) if (byNumber.containsKey((double) number)) group.add(byNumber.get((double) number));
-        if (group.size() == option.length && fits.test(group)) return group;
-      }
-      return List.of();
-    }
     if ("VERONA".equals(bookingArea) && guests >= 3) {
       for (int start : new int[] {11, 13, 15}) {
         ObjectNode first = byNumber.get((double) start);
@@ -184,6 +155,80 @@ public final class ReservationRules {
       if (!best.isEmpty()) return best;
     }
     return List.of();
+  }
+
+  /** Terrace tables (2 seats each) needed to seat a party. */
+  public static int terraceTablesFor(int guests) { return Math.max(1, Math.min(MAX_SELECTED_TABLES, (guests + 1) / 2)); }
+
+  /** A terrace booking at a time and the table numbers (T1 = 1) it holds. */
+  public record TerraceParty(String start, String end, List<Integer> numbers) {}
+
+  /** Highest terrace table number; T1-T6 are the first column, T7-T12 the second. */
+  static final int TERRACE_LAST = 12;
+
+  /**
+   * Whether the terrace furniture (4 four-tops and 4 two-tops, which fill T1-T12 exactly) can be laid out
+   * around these parties. A four-top covers two adjacent places of one column inside one party or one free
+   * run, so a lone place always needs a two-top. The layout works when at least 4 four-tops fit; once the
+   * 4 two-tops are taken, no single place may be left over anywhere.
+   */
+  public static boolean terraceLayoutFits(List<List<Integer>> parties) {
+    int[] owner = new int[TERRACE_LAST + 1];
+    for (int index = 0; index < parties.size(); index++) {
+      for (int number : parties.get(index)) {
+        if (number < 1 || number > TERRACE_LAST || owner[number] != 0) return false;
+        owner[number] = index + 1;
+      }
+    }
+    int firstColumnLast = FIRST_COLUMN_LAST.get("TERRACE");
+    int fourTops = 0;
+    int run = 0;
+    for (int number = 1; number <= TERRACE_LAST; number++) {
+      boolean continues = number > 1 && number != firstColumnLast + 1 && owner[number] == owner[number - 1];
+      if (!continues) { fourTops += run / 2; run = 0; }
+      run++;
+    }
+    fourTops += run / 2;
+    return fourTops >= TERRACE_FOUR_TOPS;
+  }
+
+  private static String hm(String time) { return time == null || time.length() <= 5 ? time : time.substring(0, 5); }
+
+  /** Whether a new terrace party on `numbers` keeps the furniture layout possible throughout [start, end). */
+  public static boolean terraceSplitAllowed(List<TerraceParty> others, String start, String end, List<Integer> numbers) {
+    String from = hm(start);
+    String to = hm(end);
+    // Parties only get added when one starts, so checking each start point is enough.
+    List<String> points = new ArrayList<>();
+    points.add(from);
+    for (TerraceParty other : others) {
+      String otherStart = hm(other.start());
+      if (otherStart.compareTo(from) > 0 && otherStart.compareTo(to) < 0) points.add(otherStart);
+    }
+    for (String point : points) {
+      List<List<Integer>> parties = new ArrayList<>();
+      parties.add(numbers);
+      for (TerraceParty other : others) if (hm(other.start()).compareTo(point) <= 0 && hm(other.end()).compareTo(point) > 0) parties.add(other.numbers());
+      if (!terraceLayoutFits(parties)) return false;
+    }
+    return true;
+  }
+
+  /** Whether some group of `places` free adjacent terrace places in one column, including `number`, can still be booked. */
+  public static boolean terraceCanSeat(List<TerraceParty> others, String start, String end, int number, int places, java.util.Set<Integer> free) {
+    int firstColumnLast = FIRST_COLUMN_LAST.get("TERRACE");
+    for (int from = number - places + 1; from <= number; from++) {
+      int to = from + places - 1;
+      if (from < 1 || to > TERRACE_LAST || (from <= firstColumnLast && to > firstColumnLast)) continue;
+      List<Integer> group = new ArrayList<>();
+      for (int value = from; value <= to; value++) if (free.contains(value)) group.add(value);
+      if (group.size() == places && terraceSplitAllowed(others, start, end, group)) return true;
+    }
+    return false;
+  }
+
+  public static ApiException terraceFull() {
+    return new ApiException(409, "The terrace cannot be laid out for this table at this time (it splits into at most 4 four-seat and 4 two-seat tables). Please choose other tables, another time or another area.", "TERRACE_SPLIT_LIMIT");
   }
 
   public static String hashOtp(String otp) {

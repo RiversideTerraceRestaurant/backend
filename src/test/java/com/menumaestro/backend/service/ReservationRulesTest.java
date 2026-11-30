@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.stream.IntStream;
 
@@ -29,58 +30,31 @@ class ReservationRulesTest {
   }
 
   private static final List<ObjectNode> TERRACE = IntStream.range(0, 12).mapToObj(i -> table(i + 1, "T" + (i + 1), "TERRACE")).toList();
-  private static final List<ObjectNode> ROMA = IntStream.range(0, 12).mapToObj(i -> table(300 + i, "R" + (i + 1), "ROMA")).toList();
   private static final List<ObjectNode> VERONA = IntStream.range(0, 16).mapToObj(i -> table(100 + i, "V" + (i + 1), "VERONA")).toList();
 
   private static String message(Runnable action) { return assertThrows(ApiException.class, action::run).getMessage(); }
 
   @Test
   void tableSelectionFollowsTheJoiningRules() {
-    assertDoesNotThrow(() -> ReservationRules.validateTablesForBooking(List.of(ROMA.get(0)), "ROMA", 2));
-    assertDoesNotThrow(() -> ReservationRules.validateTablesForBooking(List.of(ROMA.get(1), ROMA.get(2)), "ROMA", 4));
-    assertTrue(message(() -> ReservationRules.validateTablesForBooking(List.of(ROMA.get(0), ROMA.get(1)), "ROMA", 2)).contains("only one table"));
-    assertTrue(message(() -> ReservationRules.validateTablesForBooking(List.of(ROMA.get(0), ROMA.get(2)), "ROMA", 4)).contains("adjacent"));
-    assertTrue(message(() -> ReservationRules.validateTablesForBooking(List.of(ROMA.get(5), ROMA.get(6)), "ROMA", 4)).contains("same column"));
+    assertDoesNotThrow(() -> ReservationRules.validateTablesForBooking(List.of(TERRACE.get(0)), "TERRACE", 2));
+    assertDoesNotThrow(() -> ReservationRules.validateTablesForBooking(List.of(TERRACE.get(1), TERRACE.get(2)), "TERRACE", 4));
+    assertTrue(message(() -> ReservationRules.validateTablesForBooking(List.of(TERRACE.get(0), TERRACE.get(1)), "TERRACE", 2)).contains("only one table"));
+    assertTrue(message(() -> ReservationRules.validateTablesForBooking(List.of(TERRACE.get(0), TERRACE.get(2)), "TERRACE", 4)).contains("adjacent"));
+    assertTrue(message(() -> ReservationRules.validateTablesForBooking(List.of(TERRACE.get(5), TERRACE.get(6)), "TERRACE", 4)).contains("same column"));
     assertTrue(message(() -> ReservationRules.validateTablesForBooking(List.of(table(200, "S4", "SORRENTO"), table(201, "S5", "SORRENTO")), "SORRENTO", 4)).contains("same column"));
-    assertTrue(message(() -> ReservationRules.validateTablesForBooking(ROMA.subList(6, 9), "ROMA", 7)).contains("at most 6"));
-    assertTrue(message(() -> ReservationRules.validateTablesForBooking(ROMA.subList(6, 9), "ROMA", 4)).contains("required number"));
-    assertDoesNotThrow(() -> ReservationRules.validateTablesForBooking(ROMA.subList(6, 9), "ROMA", 5));
-    assertTrue(message(() -> ReservationRules.validateTablesForBooking(List.of(ROMA.get(0)), "ROMA", 3)).contains("not enough"));
-    assertTrue(message(() -> ReservationRules.validateTablesForBooking(ROMA.subList(0, 4), "ROMA", 6)).contains("between 1 and 3"));
+    assertTrue(message(() -> ReservationRules.validateTablesForBooking(TERRACE.subList(6, 9), "TERRACE", 7)).contains("at most 6"));
+    assertTrue(message(() -> ReservationRules.validateTablesForBooking(TERRACE.subList(6, 9), "TERRACE", 4)).contains("required number"));
+    assertDoesNotThrow(() -> ReservationRules.validateTablesForBooking(TERRACE.subList(6, 9), "TERRACE", 5));
+    assertTrue(message(() -> ReservationRules.validateTablesForBooking(List.of(TERRACE.get(0)), "TERRACE", 3)).contains("not enough"));
+    assertTrue(message(() -> ReservationRules.validateTablesForBooking(TERRACE.subList(0, 4), "TERRACE", 6)).contains("between 1 and 3"));
     assertTrue(message(() -> ReservationRules.validateTablesForBooking(List.of(VERONA.get(0)), "VERONA", 2)).contains("Verona"));
     assertDoesNotThrow(() -> ReservationRules.validateTablesForBooking(List.of(VERONA.get(10), VERONA.get(11)), "VERONA", 3));
     assertTrue(message(() -> ReservationRules.validateTablesForBooking(List.of(VERONA.get(11), VERONA.get(12)), "VERONA", 4)).contains("fixed pairs"));
-    ObjectNode maintenance = Json.copy(TERRACE.get(4));
+    ObjectNode maintenance = Json.copy(TERRACE.get(0));
     maintenance.put("status", "MAINTENANCE");
     ApiException error = assertThrows(ApiException.class, () -> ReservationRules.validateTablesForBooking(List.of(maintenance), "TERRACE", 2));
     assertEquals("TABLE_NOT_AVAILABLE", error.code());
     assertEquals(409, error.status());
-  }
-
-  @Test
-  void terraceUsesTwoSeatTablesT5ToT8AndFixedFourSeatPairs() {
-    // 1-2 guests: exactly one of T5-T8.
-    for (int index = 4; index <= 7; index++) {
-      ObjectNode single = TERRACE.get(index);
-      assertDoesNotThrow(() -> ReservationRules.validateTablesForBooking(List.of(single), "TERRACE", 2));
-      assertDoesNotThrow(() -> ReservationRules.validateTablesForBooking(List.of(single), "TERRACE", 1));
-    }
-    assertTrue(message(() -> ReservationRules.validateTablesForBooking(List.of(TERRACE.get(0)), "TERRACE", 2)).contains("T5, T6, T7 or T8"));
-    assertTrue(message(() -> ReservationRules.validateTablesForBooking(List.of(TERRACE.get(11)), "TERRACE", 1)).contains("T5, T6, T7 or T8"));
-    assertTrue(message(() -> ReservationRules.validateTablesForBooking(List.of(TERRACE.get(0), TERRACE.get(1)), "TERRACE", 2)).contains("T5, T6, T7 or T8"));
-    // 3-4 guests: exactly one fixed pair.
-    for (int[] pair : new int[][] {{0, 1}, {2, 3}, {8, 9}, {10, 11}}) {
-      List<ObjectNode> tables = List.of(TERRACE.get(pair[0]), TERRACE.get(pair[1]));
-      assertDoesNotThrow(() -> ReservationRules.validateTablesForBooking(tables, "TERRACE", 3));
-      assertDoesNotThrow(() -> ReservationRules.validateTablesForBooking(tables, "TERRACE", 4));
-    }
-    for (int[] wrong : new int[][] {{1, 2}, {4, 5}, {6, 7}, {3, 4}, {7, 8}, {9, 10}}) {
-      List<ObjectNode> tables = List.of(TERRACE.get(wrong[0]), TERRACE.get(wrong[1]));
-      assertTrue(message(() -> ReservationRules.validateTablesForBooking(tables, "TERRACE", 4)).contains("fixed 4-seat pairs"));
-    }
-    assertTrue(message(() -> ReservationRules.validateTablesForBooking(List.of(TERRACE.get(4)), "TERRACE", 3)).contains("fixed 4-seat pairs"));
-    // No terrace table group seats 5-6 guests.
-    assertTrue(message(() -> ReservationRules.validateTablesForBooking(TERRACE.subList(2, 5), "TERRACE", 5)).contains("up to 4 guests"));
   }
 
   private static List<String> numbers(List<ObjectNode> tables) { return tables.stream().map(table -> Json.str(table, "tableNumber")).toList(); }
@@ -91,16 +65,36 @@ class ReservationRulesTest {
     assertEquals(List.of("ROMA"), ReservationRules.suggestionAreas("inside", 2));
     assertEquals(List.of("VERONA", "ROMA"), ReservationRules.suggestionAreas("inside", 5));
     assertEquals(List.of("T6"), numbers(ReservationRules.bestTableGroup("TERRACE", TERRACE, 2)));
-    assertEquals(List.of("T3", "T4"), numbers(ReservationRules.bestTableGroup("TERRACE", TERRACE, 4)));
-    assertEquals(List.of("T9", "T10"), numbers(ReservationRules.bestTableGroup("TERRACE", TERRACE.stream().filter(table -> table.get("id").asInt() != 3).toList(), 3)));
-    assertEquals(List.of("T8"), numbers(ReservationRules.bestTableGroup("TERRACE", List.of(TERRACE.get(0), TERRACE.get(7)), 1)));
-    assertTrue(ReservationRules.bestTableGroup("TERRACE", TERRACE, 5).isEmpty());
-    assertTrue(ReservationRules.bestTableGroup("TERRACE", TERRACE.subList(0, 4).stream().filter(table -> table.get("id").asInt() % 2 == 1).toList(), 4).isEmpty());
-    assertEquals(List.of("R5", "R6"), numbers(ReservationRules.bestTableGroup("ROMA", ROMA, 4)));
+    assertEquals(List.of("T5", "T6"), numbers(ReservationRules.bestTableGroup("TERRACE", TERRACE, 4)));
     assertEquals(List.of("V11", "V12"), numbers(ReservationRules.bestTableGroup("VERONA", VERONA, 4)));
     List<ObjectNode> lowVerona = new ArrayList<>(VERONA.stream().filter(table -> table.get("id").asInt() < 110).toList());
     assertEquals(List.of("V8", "V9", "V10"), numbers(ReservationRules.bestTableGroup("VERONA", lowVerona, 6)));
-    assertTrue(ReservationRules.bestTableGroup("ROMA", List.of(ROMA.get(0), ROMA.get(2)), 4).isEmpty());
+    assertTrue(ReservationRules.bestTableGroup("TERRACE", List.of(TERRACE.get(0), TERRACE.get(2)), 4).isEmpty());
+  }
+
+  @Test
+  void terraceSplitsIntoAtMostFourFourSeatAndFourTwoSeatTables() {
+    assertEquals(1, ReservationRules.terraceTablesFor(2));
+    assertEquals(2, ReservationRules.terraceTablesFor(3));
+    assertEquals(3, ReservationRules.terraceTablesFor(6));
+    // Finest split: 4 tables for 4 and 4 tables for 2.
+    // Four 2-seat parties fit when the rest still pairs into four 4-tops ...
+    assertTrue(ReservationRules.terraceLayoutFits(List.of(List.of(5), List.of(6), List.of(7), List.of(8))));
+    assertTrue(ReservationRules.terraceLayoutFits(List.of(List.of(1), List.of(6), List.of(7), List.of(12), List.of(2, 3), List.of(4, 5), List.of(8, 9), List.of(10, 11))));
+    // ... but never a fifth one, and never a layout that leaves a lone place behind.
+    assertFalse(ReservationRules.terraceLayoutFits(List.of(List.of(5), List.of(6), List.of(7), List.of(8), List.of(1))));
+    assertFalse(ReservationRules.terraceLayoutFits(List.of(List.of(1), List.of(3), List.of(5))));
+    assertFalse(ReservationRules.terraceLayoutFits(List.of(List.of(2), List.of(5), List.of(8), List.of(11))));
+    assertTrue(ReservationRules.terraceLayoutFits(List.of(List.of(1, 2, 3), List.of(4, 5, 6), List.of(7, 8, 9), List.of(10, 11, 12))));
+
+    List<ReservationRules.TerraceParty> evening = new ArrayList<>();
+    for (int n = 5; n <= 8; n++) evening.add(new ReservationRules.TerraceParty("18:00", "20:00", List.of(n)));
+    assertFalse(ReservationRules.terraceSplitAllowed(evening, "19:00", "21:00", List.of(1)));
+    assertTrue(ReservationRules.terraceSplitAllowed(evening, "19:00", "21:00", List.of(1, 2)));
+    assertTrue(ReservationRules.terraceSplitAllowed(evening, "20:00", "22:00", List.of(1)));
+    Set<Integer> free = Set.of(1, 2, 3, 4, 9, 10, 11, 12);
+    assertFalse(ReservationRules.terraceCanSeat(evening, "19:00", "21:00", 1, 1, free));
+    assertTrue(ReservationRules.terraceCanSeat(evening, "19:00", "21:00", 1, 2, free));
   }
 
   @Test
