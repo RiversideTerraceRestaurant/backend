@@ -83,6 +83,17 @@ public class WhatsAppClient {
   /** Published WhatsApp Flow with the one-screen rating form (deployment/whatsapp/rtr_rating.flow.json). */
   public static final String RATING_FLOW = "rtr_rating";
 
+  /** Marketing template whose Flow button opens the rating form; reaches guests outside the 24-hour window. */
+  public static final String RATING_TEMPLATE = "rtr_rating_request";
+
+  /** Sends an approved template whose first button is a Flow button. */
+  public Result sendFlowTemplate(String to, String name, String language) {
+    return post(Json.obj("messaging_product", "whatsapp", "to", normalizePhone(to), "type", "template",
+      "template", Json.obj("name", name, "language", Json.obj("code", language), "components", Json.arrOf(
+        Json.obj("type", "button", "sub_type", "flow", "index", "0", "parameters", Json.arrOf(
+          Json.obj("type", "action", "action", Json.obj("flow_token", "rating-" + normalizePhone(to)))))))));
+  }
+
   /** A message whose button opens a published Flow (24-hour window only). */
   public Result sendFlow(String to, String flowName, String body, String cta, boolean draft) {
     return post(Json.obj("messaging_product", "whatsapp", "recipient_type", "individual", "to", normalizePhone(to), "type", "interactive",

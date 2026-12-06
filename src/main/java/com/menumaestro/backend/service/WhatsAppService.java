@@ -66,6 +66,8 @@ public class WhatsAppService {
   private final Deque<ObjectNode> events = new ArrayDeque<>();
   private final LinkedHashMap<String, Conversation> threads = new LinkedHashMap<>();
   private final LinkedHashSet<String> seen = new LinkedHashSet<>();
+  /** When each guest last wrote to us (memory only): free-form and interactive messages need the last 24 hours. */
+  private final LinkedHashMap<String, Instant> lastInbound = new LinkedHashMap<>();
   private final WhatsAppRating rating;
 
   public WhatsAppService(ChatService chat, WhatsAppClient client, RateLimiter limiter, AppConfig config, RatingService ratings) {
@@ -118,6 +120,7 @@ public class WhatsAppService {
           String id = Json.str(message, "id");
           if (id != null && !firstTime(id)) continue; // Meta retries deliveries; answer each message once.
           String from = WhatsAppClient.normalizePhone(Json.str(message, "from"));
+          wrote(from);
           String type = Json.str(message, "type", "");
           String name = names.get(from);
           if ("text".equals(type)) {
@@ -155,6 +158,35 @@ public class WhatsAppService {
         }
       }
     }
+  }
+
+  private void wrote(String phone) {
+    synchronized (lastInbound) {
+      lastInbound.remove(phone);
+      lastInbound.put(phone, Instant.now());
+      if (lastInbound.size() > MAX_SEEN) { Iterator<String> oldest = lastInbound.keySet().iterator(); oldest.next(); oldest.remove(); }
+    }
+  }
+
+  /** Whether the guest wrote within the last 23 hours (a margin under Meta's 24-hour window). */
+  public boolean inWindow(String phone) {
+    synchronized (lastInbound) {
+      Instant last = lastInbound.get(WhatsAppClient.normalizePhone(phone));
+      return last != null && last.isAfter(Instant.now().minusSeconds(23 * 3600));
+    }
+  }
+
+  /**
+   * Asks a guest to rate their visit: the rating form directly inside the 24-hour window, otherwise the
+   * approved template with the form button; while that template is missing, the form is tried anyway.
+   */
+  public WhatsAppClient.Result requestRating(String phone) {
+    if (inWindow(phone)) return rating.askWithForm(phone, false);
+    WhatsAppClient.Result result = client.sendFlowTemplate(phone, WhatsAppClient.RATING_TEMPLATE, "en");
+    record(Json.obj("direction", "out", "phone", phone, "text", "[template " + WhatsAppClient.RATING_TEMPLATE + "]", "mode", "rating",
+      "sent", result.ok(), "messageId", result.messageId(), "error", result.error()));
+    if (!result.ok() && result.error() != null && result.error().contains("132001")) return rating.askWithForm(phone, false);
+    return result;
   }
 
   private boolean firstTime(String messageId) {

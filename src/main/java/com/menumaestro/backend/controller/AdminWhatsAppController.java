@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.menumaestro.backend.client.WhatsAppClient;
 import com.menumaestro.backend.config.AppConfig;
 import com.menumaestro.backend.exception.ApiException;
+import com.menumaestro.backend.scheduler.RatingRequestJob;
 import com.menumaestro.backend.service.WhatsAppService;
 import com.menumaestro.backend.util.Json;
 import com.menumaestro.backend.util.RequestBodies;
@@ -43,10 +44,12 @@ public class AdminWhatsAppController {
     .field("draft", Z.bool().withDefault(() -> Json.node(false)));
 
   private final WhatsAppService whatsapp;
+  private final RatingRequestJob ratingRequests;
   private final String siteUrl;
 
-  public AdminWhatsAppController(WhatsAppService whatsapp, AppConfig config) {
+  public AdminWhatsAppController(WhatsAppService whatsapp, RatingRequestJob ratingRequests, AppConfig config) {
     this.whatsapp = whatsapp;
+    this.ratingRequests = ratingRequests;
     this.siteUrl = config.siteUrl();
   }
 
@@ -85,6 +88,15 @@ public class AdminWhatsAppController {
     String to = WhatsAppClient.normalizePhone(Json.str(input, "to"));
     WhatsAppClient.Result result = Json.bool(input, "form") ? whatsapp.askRatingForm(to, Json.bool(input, "draft")) : whatsapp.askRating(to, Json.str(input, "language"));
     return Responses.status(result.ok() ? 200 : 502, result.toJson());
+  }
+
+  /** Runs the 22:00 rating requests now for today (or ?date=YYYY-MM-DD); bookings already asked are skipped. */
+  @PostMapping("/rating/run")
+  public ResponseEntity<String> runRatingRequests(HttpServletRequest request) {
+    String date = request.getParameter("date");
+    if (date != null && !date.matches("^\\d{4}-\\d{2}-\\d{2}$")) throw new ApiException(400, "Use a date such as 2026-12-06.");
+    RatingRequestJob.Result result = ratingRequests.run(date);
+    return Responses.ok(Json.obj("date", result.date(), "bookings", result.bookings(), "sent", result.sent(), "failed", result.failed()));
   }
 
   /** Sends a text (only within 24 hours of the guest's last message) or a template such as hello_world. */

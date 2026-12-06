@@ -34,7 +34,7 @@ public final class ReservationRules {
   static final int MAX_OTP_ATTEMPTS = 5;
   static final int MAX_OTP_RESENDS = 3;
   public static final String PLACEHOLDER_EMAIL = "timemap@riversideterrace.local";
-  static final String PLACEHOLDER_PHONE = "0000000000";
+  public static final String PLACEHOLDER_PHONE = "0000000000";
   private static final List<String> VERONA_PAIRS = List.of("11,12", "13,14", "15,16");
   /** Last table number of each area's first column; tables can only be joined within one column. */
   static final Map<String, Integer> FIRST_COLUMN_LAST = Map.of("TERRACE", 6, "ROMA", 6, "VERONA", 10, "SORRENTO", 4);

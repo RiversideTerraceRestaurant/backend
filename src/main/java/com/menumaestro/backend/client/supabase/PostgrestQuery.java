@@ -74,6 +74,8 @@ public final class PostgrestQuery {
 
   public PostgrestQuery lte(String column, Object value) { return filter(column, "lte", Json.jsString(Json.node(value))); }
 
+  public PostgrestQuery isNull(String column) { return filter(column, "is", "null"); }
+
   public PostgrestQuery ilike(String column, String pattern) { return filter(column, "ilike", pattern); }
 
   public PostgrestQuery in(String column, Collection<?> values) {
