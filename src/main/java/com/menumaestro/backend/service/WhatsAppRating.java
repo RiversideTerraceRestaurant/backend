@@ -68,13 +68,15 @@ final class WhatsAppRating {
 
   private final WhatsAppClient client;
   private final Consumer<ObjectNode> record;
+  private final Consumer<RatingService.Submission> save;
   /** Guests in the middle of a rating: phone → language and stars (−1 while typing "something else"). */
   private final LinkedHashMap<String, String> language = new LinkedHashMap<>();
   private final LinkedHashMap<String, Integer> awaitingText = new LinkedHashMap<>();
 
-  WhatsAppRating(WhatsAppClient client, Consumer<ObjectNode> record) {
+  WhatsAppRating(WhatsAppClient client, Consumer<ObjectNode> record, Consumer<RatingService.Submission> save) {
     this.client = client;
     this.record = record;
+    this.save = save;
   }
 
   static boolean supports(String lang) { return COPY.containsKey(lang); }
@@ -175,7 +177,7 @@ final class WhatsAppRating {
   }
 
   /** A submitted rating form; the reply is a short thank-you that fits the score. */
-  void onForm(String phone, String responseJson) {
+  void onForm(String phone, String name, String responseJson) {
     tools.jackson.databind.JsonNode form = Json.parse(responseJson);
     int stars = Integer.parseInt(Json.str(form, "stars", "0"));
     String group = stars == 4 ? "minor" : stars == 3 ? "medium" : "serious";
@@ -185,6 +187,7 @@ final class WhatsAppRating {
     String comment = Json.str(form, "comment", "").trim();
     record.accept(Json.obj("direction", "rating", "phone", phone, "stars", stars, "reason", reasons.isEmpty() ? null : String.join(", ", reasons),
       "text", (callback ? "Wants a call from the manager. " : "") + comment, "mode", "form"));
+    if (stars >= 1 && stars <= 5) save.accept(new RatingService.Submission(phone, name, stars, reasons, comment, callback));
     Copy copy = COPY.get("en");
     String reply = stars == 5 ? copy.thanks5() : callback ? copy.managerYes() : stars <= 2 ? copy.managerNo() : copy.thanksReason();
     log(phone, reply, client.sendText(phone, reply));

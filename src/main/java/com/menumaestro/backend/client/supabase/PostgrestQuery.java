@@ -72,6 +72,8 @@ public final class PostgrestQuery {
 
   public PostgrestQuery lt(String column, Object value) { return filter(column, "lt", Json.jsString(Json.node(value))); }
 
+  public PostgrestQuery lte(String column, Object value) { return filter(column, "lte", Json.jsString(Json.node(value))); }
+
   public PostgrestQuery ilike(String column, String pattern) { return filter(column, "ilike", pattern); }
 
   public PostgrestQuery in(String column, Collection<?> values) {
@@ -92,6 +94,12 @@ public final class PostgrestQuery {
 
   public PostgrestQuery order(String column, boolean ascending) {
     orders.add(column + "." + (ascending ? "asc" : "desc"));
+    return this;
+  }
+
+  /** Descending order with NULLs at the end (PostgREST puts them first by default). */
+  public PostgrestQuery orderDescNullsLast(String column) {
+    orders.add(column + ".desc.nullslast");
     return this;
   }
 

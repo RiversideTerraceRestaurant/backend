@@ -14,6 +14,7 @@ import com.menumaestro.backend.client.WhatsAppClient;
 import com.menumaestro.backend.client.supabase.SupabaseClient;
 import com.menumaestro.backend.repository.KnowledgeStore;
 import com.menumaestro.backend.service.PushService;
+import com.menumaestro.backend.service.RatingService;
 import com.menumaestro.backend.service.ReservationService;
 import com.menumaestro.backend.service.chat.ConversationCache;
 import com.menumaestro.backend.service.chat.MenuRetriever;
@@ -64,6 +65,11 @@ public class BeansConfig {
       });
     });
     return service;
+  }
+
+  @Bean
+  RatingService ratingService(ServiceDatabase database, ReservationService reservations, PushService push) {
+    return new RatingService(database.client(), reservations, push);
   }
 
   @Bean

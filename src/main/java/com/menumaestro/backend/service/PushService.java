@@ -91,7 +91,7 @@ public class PushService {
     }
   }
 
-  private ObjectNode broadcast(ObjectNode payload) {
+  public ObjectNode broadcast(ObjectNode payload) {
     if (!configured) return Json.obj("registered", 0, "accepted", 0);
     List<JsonNode> subscriptions = Json.list(unwrap(db.from("push_subscriptions").select("id, endpoint, p256dh, auth").execute()));
     List<CompletableFuture<Boolean>> results = subscriptions.stream()

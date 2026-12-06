@@ -68,12 +68,12 @@ public class WhatsAppService {
   private final LinkedHashSet<String> seen = new LinkedHashSet<>();
   private final WhatsAppRating rating;
 
-  public WhatsAppService(ChatService chat, WhatsAppClient client, RateLimiter limiter, AppConfig config) {
+  public WhatsAppService(ChatService chat, WhatsAppClient client, RateLimiter limiter, AppConfig config, RatingService ratings) {
     this.chat = chat;
     this.client = client;
     this.limiter = limiter;
     this.siteUrl = config.siteUrl();
-    this.rating = new WhatsAppRating(client, this::record);
+    this.rating = new WhatsAppRating(client, this::record, ratings::submit);
   }
 
   public AppConfig.WhatsApp account() { return client.account(); }
@@ -135,7 +135,7 @@ public class WhatsAppService {
               String answers = Json.str(form, "response_json", "{}");
               record(Json.obj("direction", "in", "phone", from, "name", name, "text", "[rating form sent]", "mode", "rating", "simulated", false));
               Async.EXECUTOR.submit(() -> {
-                try { rating.onForm(from, answers); }
+                try { rating.onForm(from, name, answers); }
                 catch (RuntimeException error) { record(Json.obj("direction", "error", "phone", from, "error", "Rating form: " + error.getMessage())); }
               });
               continue;

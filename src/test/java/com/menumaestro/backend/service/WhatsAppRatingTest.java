@@ -18,8 +18,9 @@ import tools.jackson.databind.node.ObjectNode;
 class WhatsAppRatingTest {
   // No token: sends fail fast with 503, which is enough to follow the flow through the log.
   private final List<ObjectNode> log = new ArrayList<>();
+  private final List<RatingService.Submission> saved = new ArrayList<>();
   private final WhatsAppRating rating = new WhatsAppRating(
-    new WhatsAppClient(new AppConfig.WhatsApp("", "", "", "", "v23.0", true)), log::add);
+    new WhatsAppClient(new AppConfig.WhatsApp("", "", "", "", "v23.0", true)), log::add, saved::add);
 
   private List<ObjectNode> ratings() { return log.stream().filter(event -> "rating".equals(Json.str(event, "direction"))).toList(); }
 
@@ -53,17 +54,18 @@ class WhatsAppRatingTest {
 
   @Test
   void ratingFormKeepsTheChipsForThatScoreAndTheCallBack() {
-    rating.onForm("84900000004", "{\"stars\":\"2\",\"serious\":[\"hygiene\",\"bill\"],\"minor\":[\"wait\"],\"callback\":true,\"comment\":\"Sticky table\"}");
+    rating.onForm("84900000004", "Minh", "{\"stars\":\"2\",\"serious\":[\"hygiene\",\"bill\"],\"minor\":[\"wait\"],\"callback\":true,\"comment\":\"Sticky table\"}");
     ObjectNode result = ratings().get(0);
     assertEquals(2, result.get("stars").asInt());
     assertEquals("hygiene, bill", Json.str(result, "reason"));
     assertEquals("Wants a call from the manager. Sticky table", Json.str(result, "text"));
     assertTrue(Json.str(log.get(log.size() - 1), "text").startsWith("Our manager will contact you"));
+    assertEquals(new RatingService.Submission("84900000004", "Minh", 2, List.of("hygiene", "bill"), "Sticky table", true), saved.get(0));
   }
 
   @Test
   void fiveStarFormJustSaysThanks() {
-    rating.onForm("84900000005", "{\"stars\":\"5\",\"comment\":\"\"}");
+    rating.onForm("84900000005", null, "{\"stars\":\"5\",\"comment\":\"\"}");
     assertEquals(5, ratings().get(0).get("stars").asInt());
     assertTrue(Json.str(log.get(log.size() - 1), "text").startsWith("Thank you so much"));
   }

@@ -61,7 +61,7 @@ class WhatsAppServiceTest {
   @Test
   void answersBecomePlainWhatsAppText() {
     AppConfig config = config(Map.of());
-    WhatsAppService service = new WhatsAppService(null, new WhatsAppClient(config), new RateLimiter(), config);
+    WhatsAppService service = new WhatsAppService(null, new WhatsAppClient(config), new RateLimiter(), config, new RatingService(null, null, null));
     String menu = service.format(Json.obj("reply", "## Gợi ý\nThử **Margherita** nhé.", "mode", "ai",
       "items", List.of(Json.obj("name", "MARGHERITA ", "price_with_vat", 165000))));
     assertEquals("Gợi ý\nThử *Margherita* nhé.\n\n• MARGHERITA – 165.000đ\n\nhttps://rtr.example/menu", menu);
