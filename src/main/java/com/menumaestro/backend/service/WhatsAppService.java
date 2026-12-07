@@ -1,7 +1,5 @@
 package com.menumaestro.backend.service;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -19,12 +17,9 @@ import org.springframework.stereotype.Service;
 
 import com.menumaestro.backend.client.WhatsAppClient;
 import com.menumaestro.backend.config.AppConfig;
-import com.menumaestro.backend.dto.MenuSchemas;
 import com.menumaestro.backend.exception.ApiException;
 import com.menumaestro.backend.security.RateLimiter;
 import com.menumaestro.backend.service.chat.BookingAssistant;
-import com.menumaestro.backend.service.chat.ChatService;
-import com.menumaestro.backend.service.chat.LocationAssistant;
 import com.menumaestro.backend.util.Async;
 import com.menumaestro.backend.util.Js;
 import com.menumaestro.backend.util.Json;
@@ -34,45 +29,29 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * RTR AI on WhatsApp: guest messages from the Cloud API webhook are answered by the same assistant
- * as the website chat. Conversations and an activity log for /wa/test are kept in memory only
- * (bounded, lost on restart), which is enough for testing the channel.
+ * WhatsApp channel: guest messages from the Cloud API webhook get fixed auto-replies (WhatsAppReplies:
+ * opening hours, address, menu link) and everything else is left for the team. The activity log for
+ * /wa/test is kept in memory only (bounded, lost on restart).
  */
 @Service
 public class WhatsAppService {
   private static final Logger log = LoggerFactory.getLogger(WhatsAppService.class);
   private static final int MAX_EVENTS = 200;
-  private static final int MAX_THREADS = 300;
   private static final int MAX_SEEN = 1000;
-  /** MenuSchemas.CHAT accepts at most 12 messages, the last one from the guest. */
-  private static final int HISTORY = 11;
 
-  private static final Map<String, String> UNAVAILABLE = Map.of(
-    "en", "Sorry, RTR AI cannot answer right now. Please try again in a moment.",
-    "vi", "Xin lỗi, RTR AI tạm thời chưa trả lời được. Bạn thử lại sau ít phút nhé.");
-  private static final Map<String, String> TEXT_ONLY = Map.of(
-    "en", "Sorry, RTR AI can only read text messages for now.",
-    "vi", "Xin lỗi, hiện RTR AI chỉ đọc được tin nhắn dạng chữ.");
 
-  private static final class Conversation {
-    final List<ObjectNode> messages = new ArrayList<>();
-    String conversationId;
-    String name;
-  }
-
-  private final ChatService chat;
   private final WhatsAppClient client;
   private final RateLimiter limiter;
   private final String siteUrl;
   private final Deque<ObjectNode> events = new ArrayDeque<>();
-  private final LinkedHashMap<String, Conversation> threads = new LinkedHashMap<>();
   private final LinkedHashSet<String> seen = new LinkedHashSet<>();
   /** When each guest last wrote to us (memory only): free-form and interactive messages need the last 24 hours. */
   private final LinkedHashMap<String, Instant> lastInbound = new LinkedHashMap<>();
   private final WhatsAppRating rating;
+  private final PushService push;
 
-  public WhatsAppService(ChatService chat, WhatsAppClient client, RateLimiter limiter, AppConfig config, RatingService ratings) {
-    this.chat = chat;
+  public WhatsAppService(WhatsAppClient client, RateLimiter limiter, AppConfig config, RatingService ratings, PushService push) {
+    this.push = push;
     this.client = client;
     this.limiter = limiter;
     this.siteUrl = config.siteUrl();
@@ -102,7 +81,6 @@ public class WhatsAppService {
 
   public void clear() {
     synchronized (events) { events.clear(); }
-    synchronized (threads) { threads.clear(); }
   }
 
   // ---------------- webhook ----------------
@@ -154,7 +132,8 @@ public class WhatsAppService {
             });
           } else {
             record(Json.obj("direction", "in", "phone", from, "name", name, "text", "[" + type + "]", "simulated", false));
-            if (account().autoReply()) Async.EXECUTOR.submit(() -> send(from, TEXT_ONLY.get(languageOf(""))));
+            // Photos, voice notes, stickers…: no automatic answer, the team replies from the WhatsApp app.
+            notifyTeam(from, name, "[" + type + "]");
           }
         }
       }
@@ -209,16 +188,6 @@ public class WhatsAppService {
 
   private static String languageOf(String text) { return BookingAssistant.detectLanguage(text, "en"); }
 
-  private Conversation thread(String phone) {
-    synchronized (threads) {
-      Conversation thread = threads.remove(phone);
-      if (thread == null) thread = new Conversation();
-      threads.put(phone, thread); // most recently used last
-      if (threads.size() > MAX_THREADS) { Iterator<String> oldest = threads.keySet().iterator(); oldest.next(); oldest.remove(); }
-      return thread;
-    }
-  }
-
   /**
    * Answers one guest message with RTR AI and, when `send` is true, delivers the reply on WhatsApp.
    * Simulated messages (from /wa/test) go through exactly the same path.
@@ -227,47 +196,28 @@ public class WhatsAppService {
     String body = Js.trim(text == null ? "" : text);
     record(Json.obj("direction", "in", "phone", phone, "name", name, "text", body, "simulated", simulated));
     if (body.isEmpty()) return Json.obj("reply", "", "sent", false);
-    String language = languageOf(body);
-    try {
-      limiter.limit("wa:" + phone, 10);
-      limiter.limit("wa-hour:" + phone, 60, 3600000);
-    } catch (ApiException error) {
-      record(Json.obj("direction", "error", "phone", phone, "error", "Rate limited: " + error.getMessage()));
-      return Json.obj("reply", "", "sent", false, "error", error.getMessage());
-    }
-    Conversation thread = thread(phone);
-    String reply;
-    String mode;
-    boolean withMap = false;
-    long started = System.currentTimeMillis();
-    synchronized (thread) {
-      if (name != null) thread.name = name;
-      ArrayNode messages = Json.arr();
-      for (ObjectNode message : thread.messages) messages.add(message);
-      ObjectNode user = Json.obj("role", "user", "content", Js.slice(body, 1000));
-      messages.add(user);
-      ObjectNode input = Json.obj("action", "chat", "context", "home", "language", language, "messages", messages);
-      if (thread.conversationId != null) input.put("conversationId", thread.conversationId);
+    WhatsAppReplies.Reply reply = WhatsAppReplies.answer(body, languageOf(body), siteUrl);
+    if (reply != null) {
       try {
-        ObjectNode answer = chat.answer((ObjectNode) MenuSchemas.CHAT.parse(input));
-        thread.conversationId = Json.str(answer, "conversationId", thread.conversationId);
-        reply = format(answer);
-        mode = Json.str(answer, "mode", "ai");
-        withMap = answer.has("location");
-        thread.messages.add(user);
-        thread.messages.add(Json.obj("role", "assistant", "content", Js.slice(reply, 1000)));
-        while (thread.messages.size() > HISTORY - 1) thread.messages.remove(0);
-      } catch (RuntimeException error) {
-        log.warn(Json.stringify(Json.obj("event", "wa.answer_failed", "error", error.getMessage())));
-        reply = UNAVAILABLE.getOrDefault(language, UNAVAILABLE.get("en"));
-        mode = "unavailable";
+        limiter.limit("wa:" + phone, 10);
+        limiter.limit("wa-hour:" + phone, 60, 3600000);
+      } catch (ApiException error) {
+        record(Json.obj("direction", "error", "phone", phone, "error", "Rate limited: " + error.getMessage()));
+        reply = null;
       }
     }
-    ObjectNode out = Json.obj("direction", "out", "phone", phone, "text", reply, "mode", mode, "simulated", simulated,
-      "durationMs", System.currentTimeMillis() - started);
-    ObjectNode result = Json.obj("reply", reply, "mode", mode, "sent", false);
+    if (reply == null) {
+      // Anything but hours, address or menu gets no reply at all: the message stays unread in the
+      // restaurant's WhatsApp app (nothing marks it read) and the team is pinged to answer by hand.
+      record(Json.obj("direction", "out", "phone", phone, "text", "(no reply, left for the team)", "mode", "skipped", "simulated", simulated));
+      if (send) notifyTeam(phone, name, body);
+      log.info(Json.stringify(Json.obj("event", "wa.reply", "mode", "skipped", "simulated", simulated, "send", send)));
+      return Json.obj("reply", "", "mode", "skipped", "skipped", true, "sent", false);
+    }
+    ObjectNode out = Json.obj("direction", "out", "phone", phone, "text", reply.text(), "mode", "auto", "simulated", simulated);
+    ObjectNode result = Json.obj("reply", reply.text(), "mode", "auto", "sent", false);
     if (send) {
-      WhatsAppClient.Result delivery = withMap ? sendWithMap(phone, reply, language) : client.sendText(phone, reply);
+      WhatsAppClient.Result delivery = deliver(phone, reply);
       out.put("sent", delivery.ok());
       out.put("messageId", delivery.messageId());
       if (!delivery.ok()) out.put("error", delivery.error());
@@ -276,21 +226,24 @@ public class WhatsAppService {
     }
     record(out);
     // No message text or phone number in the server log.
-    log.info(Json.stringify(Json.obj("event", "wa.reply", "mode", mode, "simulated", simulated, "send", send,
-      "sent", Json.bool(result, "sent"), "error", Json.str(result, "error"), "durationMs", out.get("durationMs"))));
+    log.info(Json.stringify(Json.obj("event", "wa.reply", "mode", "auto", "simulated", simulated, "send", send,
+      "sent", Json.bool(result, "sent"), "error", Json.str(result, "error"))));
     return result;
   }
 
-  private static final Map<String, String> MAP_BUTTON = Map.ofEntries(Map.entry("en", "Open Google Maps"), Map.entry("vi", "Mở Google Maps"),
-    Map.entry("ko", "Google 지도 열기"), Map.entry("ja", "Googleマップを開く"), Map.entry("cn", "打开 Google 地图"), Map.entry("ru", "Открыть Google Карты"),
-    Map.entry("kz", "Google Maps ашу"), Map.entry("es", "Abrir Google Maps"), Map.entry("fr", "Ouvrir Google Maps"), Map.entry("it", "Apri Google Maps"),
-    Map.entry("th", "เปิด Google Maps"), Map.entry("ms", "Buka Google Maps"), Map.entry("id", "Buka Google Maps"));
+  /** The reply with its URL button, falling back to plain text (links included) if the button is refused. */
+  private WhatsAppClient.Result deliver(String phone, WhatsAppReplies.Reply reply) {
+    if (reply.url() == null) return client.sendText(phone, reply.text());
+    WhatsAppClient.Result result = client.sendCtaUrl(phone, reply.text(), reply.button(), reply.url());
+    if (result.ok()) return result;
+    return client.sendText(phone, reply.text().contains(reply.url()) ? reply.text() : reply.text() + "\n" + reply.url());
+  }
 
-  /** Address answers: the reply with a Google Maps button, falling back to text with the link if the button is refused. */
-  private WhatsAppClient.Result sendWithMap(String phone, String reply, String language) {
-    String body = reply.contains(LocationAssistant.ADDRESS) ? reply : reply + "\n\n📍 " + LocationAssistant.ADDRESS;
-    WhatsAppClient.Result result = client.sendCtaUrl(phone, body, MAP_BUTTON.getOrDefault(language, MAP_BUTTON.get("en")), LocationAssistant.MAPS_URL);
-    return result.ok() ? result : client.sendText(phone, body + "\n" + LocationAssistant.MAPS_URL);
+  /** Web push to the team's devices for a WhatsApp message the assistant left for them; tapping opens the chat in WhatsApp. */
+  private void notifyTeam(String phone, String name, String text) {
+    if (push == null || !push.configured()) return;
+    Async.EXECUTOR.submit(() -> push.broadcast(Json.obj("title", "💬 WhatsApp · " + (name != null ? name : "+" + phone),
+      "body", Js.slice(text, 140), "url", "https://wa.me/" + phone, "tag", "wa-" + phone)));
   }
 
   /** Sends a message typed on /wa/test (or a fixed notice) without involving the assistant. */
@@ -311,45 +264,5 @@ public class WhatsAppService {
     record(Json.obj("direction", "out", "phone", phone, "text", "[template " + template + " / " + language + "]", "mode", "template",
       "sent", result.ok(), "messageId", result.messageId(), "error", result.error()));
     return result;
-  }
-
-  // ---------------- formatting ----------------
-
-  private static String price(long amount) { return String.format("%,d", amount).replace(',', '.') + "đ"; }
-
-  /** Plain WhatsApp text for a chat answer: the reply, the suggested dishes with prices, and any booking link. */
-  String format(ObjectNode answer) {
-    StringBuilder text = new StringBuilder(markdownToWhatsApp(Json.str(answer, "reply", "")));
-    List<JsonNode> items = Json.list(answer.get("items"));
-    if (!items.isEmpty()) {
-      text.append("\n");
-      for (JsonNode item : items) {
-        text.append("\n• ").append(Js.trim(Json.jsString(item.get("name"))));
-        JsonNode amount = item.get("price_with_vat");
-        if (amount != null && amount.isNumber()) text.append(" – ").append(price(amount.asLong()));
-      }
-      text.append("\n\n").append(siteUrl).append("/menu");
-    }
-    JsonNode booking = answer.get("booking");
-    if (booking != null && booking.isObject()) {
-      if ("online".equals(Json.str(booking, "kind"))) {
-        List<String> query = new ArrayList<>();
-        JsonNode params = booking.get("query");
-        if (params != null && params.isObject()) {
-          for (Map.Entry<String, JsonNode> param : params.properties()) {
-            query.add(param.getKey() + "=" + URLEncoder.encode(Json.jsString(param.getValue()), StandardCharsets.UTF_8));
-          }
-        }
-        text.append("\n\n").append(siteUrl).append("/booking").append(query.isEmpty() ? "" : "?" + String.join("&", query));
-      } else {
-        text.append("\n\n").append(Json.str(booking, "phoneLabel", "")).append(" · ").append(Json.str(booking, "email", ""));
-      }
-    }
-    return Js.trim(text.toString());
-  }
-
-  /** WhatsApp bold is *text*; models sometimes answer with Markdown **text** or headings. */
-  static String markdownToWhatsApp(String text) {
-    return text.replaceAll("\\*\\*(.+?)\\*\\*", "*$1*").replaceAll("(?m)^#{1,6}\\s*", "");
   }
 }

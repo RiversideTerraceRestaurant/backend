@@ -45,7 +45,7 @@ public final class BookingAssistant {
     return minutes <= toMinutes(LAST_SLOT) ? toTime(minutes) : null;
   }
 
-  static String normalize(String text) { return Js.lower(text).transform(Js::nfd).replaceAll("[\\u0300-\\u036f]", "").replace("đ", "d"); }
+  public static String normalize(String text) { return Js.lower(text).transform(Js::nfd).replaceAll("[\\u0300-\\u036f]", "").replace("đ", "d"); }
 
   private static final List<Pattern> BOOKING_WORDS = List.of(
     Js.re("\\b(dat|giu|con|kiem tra|check)\\s+(ban|cho)\\b"), Js.re("\\bban\\s+(trong|con)\\b"), Js.re("\\bcon\\s+(ban|cho)\\b"),

@@ -57,16 +57,4 @@ class WhatsAppServiceTest {
     assertFalse(new WhatsAppClient(config(Map.of())).validSignature(body, signature));
     assertEquals("84901234567", WhatsAppClient.normalizePhone("+84 90-123 (4567)"));
   }
-
-  @Test
-  void answersBecomePlainWhatsAppText() {
-    AppConfig config = config(Map.of());
-    WhatsAppService service = new WhatsAppService(null, new WhatsAppClient(config), new RateLimiter(), config, new RatingService(null, null, null));
-    String menu = service.format(Json.obj("reply", "## Gợi ý\nThử **Margherita** nhé.", "mode", "ai",
-      "items", List.of(Json.obj("name", "MARGHERITA ", "price_with_vat", 165000))));
-    assertEquals("Gợi ý\nThử *Margherita* nhé.\n\n• MARGHERITA – 165.000đ\n\nhttps://rtr.example/menu", menu);
-    String booking = service.format(Json.obj("reply", "Đặt bàn online nhé.", "items", List.of(), "mode", "booking",
-      "booking", Json.obj("kind", "online", "query", Json.obj("date", "2026-12-05", "guests", 4))));
-    assertEquals("Đặt bàn online nhé.\n\nhttps://rtr.example/booking?date=2026-12-05&guests=4", booking);
-  }
 }
