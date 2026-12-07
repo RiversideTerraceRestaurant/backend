@@ -24,6 +24,7 @@ import com.menumaestro.backend.exception.ApiException;
 import com.menumaestro.backend.security.RateLimiter;
 import com.menumaestro.backend.service.chat.BookingAssistant;
 import com.menumaestro.backend.service.chat.ChatService;
+import com.menumaestro.backend.service.chat.LocationAssistant;
 import com.menumaestro.backend.util.Async;
 import com.menumaestro.backend.util.Js;
 import com.menumaestro.backend.util.Json;
@@ -237,6 +238,7 @@ public class WhatsAppService {
     Conversation thread = thread(phone);
     String reply;
     String mode;
+    boolean withMap = false;
     long started = System.currentTimeMillis();
     synchronized (thread) {
       if (name != null) thread.name = name;
@@ -251,6 +253,7 @@ public class WhatsAppService {
         thread.conversationId = Json.str(answer, "conversationId", thread.conversationId);
         reply = format(answer);
         mode = Json.str(answer, "mode", "ai");
+        withMap = answer.has("location");
         thread.messages.add(user);
         thread.messages.add(Json.obj("role", "assistant", "content", Js.slice(reply, 1000)));
         while (thread.messages.size() > HISTORY - 1) thread.messages.remove(0);
@@ -264,7 +267,7 @@ public class WhatsAppService {
       "durationMs", System.currentTimeMillis() - started);
     ObjectNode result = Json.obj("reply", reply, "mode", mode, "sent", false);
     if (send) {
-      WhatsAppClient.Result delivery = client.sendText(phone, reply);
+      WhatsAppClient.Result delivery = withMap ? sendWithMap(phone, reply, language) : client.sendText(phone, reply);
       out.put("sent", delivery.ok());
       out.put("messageId", delivery.messageId());
       if (!delivery.ok()) out.put("error", delivery.error());
@@ -276,6 +279,18 @@ public class WhatsAppService {
     log.info(Json.stringify(Json.obj("event", "wa.reply", "mode", mode, "simulated", simulated, "send", send,
       "sent", Json.bool(result, "sent"), "error", Json.str(result, "error"), "durationMs", out.get("durationMs"))));
     return result;
+  }
+
+  private static final Map<String, String> MAP_BUTTON = Map.ofEntries(Map.entry("en", "Open Google Maps"), Map.entry("vi", "Mở Google Maps"),
+    Map.entry("ko", "Google 지도 열기"), Map.entry("ja", "Googleマップを開く"), Map.entry("cn", "打开 Google 地图"), Map.entry("ru", "Открыть Google Карты"),
+    Map.entry("kz", "Google Maps ашу"), Map.entry("es", "Abrir Google Maps"), Map.entry("fr", "Ouvrir Google Maps"), Map.entry("it", "Apri Google Maps"),
+    Map.entry("th", "เปิด Google Maps"), Map.entry("ms", "Buka Google Maps"), Map.entry("id", "Buka Google Maps"));
+
+  /** Address answers: the reply with a Google Maps button, falling back to text with the link if the button is refused. */
+  private WhatsAppClient.Result sendWithMap(String phone, String reply, String language) {
+    String body = reply.contains(LocationAssistant.ADDRESS) ? reply : reply + "\n\n📍 " + LocationAssistant.ADDRESS;
+    WhatsAppClient.Result result = client.sendCtaUrl(phone, body, MAP_BUTTON.getOrDefault(language, MAP_BUTTON.get("en")), LocationAssistant.MAPS_URL);
+    return result.ok() ? result : client.sendText(phone, body + "\n" + LocationAssistant.MAPS_URL);
   }
 
   /** Sends a message typed on /wa/test (or a fixed notice) without involving the assistant. */

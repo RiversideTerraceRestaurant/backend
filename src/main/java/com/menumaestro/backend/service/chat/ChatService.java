@@ -83,6 +83,8 @@ public class ChatService {
     String savedId = conversations.save(previous != null ? conversationId : null, messages, Json.str(answer, "reply", ""), state[0] != null ? state[0] : new ChatState());
     answer.put("conversationId", savedId);
     answer.put("requestId", requestId);
+    // Address questions always come with a Google Maps button, whatever the model wrote.
+    if ("chat".equals(action) && LocationAssistant.isAddressQuestion(question)) answer.set("location", LocationAssistant.location());
     return answer;
   }
 }

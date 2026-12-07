@@ -72,6 +72,14 @@ public class WhatsAppClient {
         "action", Json.obj("button", button, "sections", Json.arrOf(Json.obj("title", sectionTitle, "rows", items))))));
   }
 
+  /** Interactive message with one URL button (24-hour window only); body ≤ 1024, button text ≤ 20 characters. */
+  public Result sendCtaUrl(String to, String body, String button, String url) {
+    String text = body.length() > 1024 ? body.substring(0, 1023) + "…" : body;
+    return post(Json.obj("messaging_product", "whatsapp", "recipient_type", "individual", "to", normalizePhone(to), "type", "interactive",
+      "interactive", Json.obj("type", "cta_url", "body", Json.obj("text", text),
+        "action", Json.obj("name", "cta_url", "parameters", Json.obj("display_text", button, "url", url)))));
+  }
+
   /** Interactive reply buttons (24-hour window only), at most three. */
   public Result sendButtons(String to, String body, java.util.List<Choice> buttons) {
     tools.jackson.databind.node.ArrayNode items = Json.arr();
