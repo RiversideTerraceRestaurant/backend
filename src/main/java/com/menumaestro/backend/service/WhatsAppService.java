@@ -48,10 +48,8 @@ public class WhatsAppService {
   /** When each guest last wrote to us (memory only): free-form and interactive messages need the last 24 hours. */
   private final LinkedHashMap<String, Instant> lastInbound = new LinkedHashMap<>();
   private final WhatsAppRating rating;
-  private final PushService push;
 
-  public WhatsAppService(WhatsAppClient client, RateLimiter limiter, AppConfig config, RatingService ratings, PushService push) {
-    this.push = push;
+  public WhatsAppService(WhatsAppClient client, RateLimiter limiter, AppConfig config, RatingService ratings) {
     this.client = client;
     this.limiter = limiter;
     this.siteUrl = config.siteUrl();
@@ -133,7 +131,6 @@ public class WhatsAppService {
           } else {
             record(Json.obj("direction", "in", "phone", from, "name", name, "text", "[" + type + "]", "simulated", false));
             // Photos, voice notes, stickers…: no automatic answer, the team replies from the WhatsApp app.
-            notifyTeam(from, name, "[" + type + "]");
           }
         }
       }
@@ -208,9 +205,8 @@ public class WhatsAppService {
     }
     if (reply == null) {
       // Anything but hours, address or menu gets no reply at all: the message stays unread in the
-      // restaurant's WhatsApp app (nothing marks it read) and the team is pinged to answer by hand.
+      // restaurant's WhatsApp app (nothing marks it read) for the team to answer by hand.
       record(Json.obj("direction", "out", "phone", phone, "text", "(no reply, left for the team)", "mode", "skipped", "simulated", simulated));
-      if (send) notifyTeam(phone, name, body);
       log.info(Json.stringify(Json.obj("event", "wa.reply", "mode", "skipped", "simulated", simulated, "send", send)));
       return Json.obj("reply", "", "mode", "skipped", "skipped", true, "sent", false);
     }
@@ -237,13 +233,6 @@ public class WhatsAppService {
     WhatsAppClient.Result result = client.sendCtaUrl(phone, reply.text(), reply.button(), reply.url());
     if (result.ok()) return result;
     return client.sendText(phone, reply.text().contains(reply.url()) ? reply.text() : reply.text() + "\n" + reply.url());
-  }
-
-  /** Web push to the team's devices for a WhatsApp message the assistant left for them; tapping opens the chat in WhatsApp. */
-  private void notifyTeam(String phone, String name, String text) {
-    if (push == null || !push.configured()) return;
-    Async.EXECUTOR.submit(() -> push.broadcast(Json.obj("title", "💬 WhatsApp · " + (name != null ? name : "+" + phone),
-      "body", Js.slice(text, 140), "url", "https://wa.me/" + phone, "tag", "wa-" + phone)));
   }
 
   /** Sends a message typed on /wa/test (or a fixed notice) without involving the assistant. */
