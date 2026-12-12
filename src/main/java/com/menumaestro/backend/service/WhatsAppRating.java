@@ -165,7 +165,7 @@ final class WhatsAppRating {
   /** The one-screen rating form (WhatsApp Flow): stars, reason chips for that score, comment. */
   WhatsAppClient.Result askWithForm(String phone, boolean draft) {
     String body = "Thank you for dining at Riverside Terrace! It takes 10 seconds to tell us how it went.";
-    WhatsAppClient.Result result = client.sendFlow(phone, WhatsAppClient.RATING_FLOW, body, "Rate your visit", draft);
+    WhatsAppClient.Result result = client.sendFlow(phone, WhatsAppClient.RATING_FLOW, body, "Rate us", draft);
     log(phone, body + (draft ? " [rating form, draft]" : " [rating form]"), result);
     return result;
   }

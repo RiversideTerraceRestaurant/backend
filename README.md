@@ -48,7 +48,7 @@ mvn spring-boot:run          # or: mvn package && java -jar target/menu-maestro-
 API: http://localhost:3001. Health: `/api/health`.
 
 Required: `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
-AI: `GROQ_API_KEY` and/or `GEMINI_API_KEY`.
+AI uses `GEMINI_API_KEY` first with `gemini-4-hydrogen` by default. Configure `GROQ_API_KEY` for fallback.
 Optional: `PORT` (3001), `FRONTEND_ORIGIN` (http://localhost:8080),
 `SESSION_SECRET`, `GROQ_MODEL`, `GEMINI_MODEL`, `AI_DAILY_LIMIT`, `KNOWLEDGE_BASE_PATH`, `TRUST_PROXY`.
 Reservations: `SUPABASE_SERVICE_ROLE_KEY` (server only), SMTP `MAIL_HOST`,
@@ -82,6 +82,14 @@ applied to it once at startup (marker file `<path>.contact-v1.done`).
 Migrations are in `supabase/migrations`; apply them to the intended project.
 The deployment directory contains a combined frontend/backend Nginx example;
 adapt it for an API-only host.
+
+## WhatsApp rating requests
+
+The 22:00 job uses the interactive rating form while the guest's messaging window
+is open. Outside that window it sends the English `rtr_rating_request` template.
+In WhatsApp Manager, set that template's Flow button text to **Rate us** and link
+it to the published `rtr_rating` Flow. Meta sets the button text from the approved
+template when the backend sends it.
 
 ## Checks
 
@@ -241,7 +249,7 @@ A menu conversation normally uses one intent request and one recommendation
 request per turn. Provider token-per-minute quotas count across guests, so a
 healthy EC2 process can still receive provider HTTP 429 errors. In `GROQ_MODEL=auto`,
 the API discovers available models once and uses GPT-OSS 20B, then GPT-OSS 120B,
-then Llama 3.3 70B if advertised as active; Gemini remains the final provider.
+then Llama 3.3 70B if advertised as active. Gemini is tried before Groq.
 An explicitly pinned `GROQ_MODEL` stays pinned and does not rotate Groq models.
 
 Provider/model cooldowns honor `Retry-After`, Gemini retry details, and daily

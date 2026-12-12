@@ -134,6 +134,8 @@ PY
   echo "Updated $key in .env"
 }
 upsert_env CLOUDINARY_URL "${CLOUDINARY_URL:-}"
+upsert_env GEMINI_API_KEY "${GEMINI_API_KEY:-}"
+upsert_env GEMINI_MODEL "${GEMINI_MODEL:-}"
 upsert_env PUBLIC_SITE_URL "${PUBLIC_SITE_URL:-}"
 # WhatsApp Cloud API (RTR AI on WhatsApp, tested on /wa/test).
 upsert_env WA_ACCESS_TOKEN "${WA_ACCESS_TOKEN:-}"

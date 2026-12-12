@@ -58,6 +58,8 @@ jobs:
       - name: Deploy backend and verify health
         env:
           CLOUDINARY_URL: ${{ secrets.CLOUDINARY_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-4-hydrogen
           WA_ACCESS_TOKEN: ${{ secrets.WA_ACCESS_TOKEN }}
           WA_PHONE_NUMBER_ID: ${{ secrets.WA_PHONE_NUMBER_ID }}
           WA_VERIFY_TOKEN: ${{ secrets.WA_VERIFY_TOKEN }}

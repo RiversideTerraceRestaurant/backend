@@ -17,6 +17,8 @@ public record AppConfig(
   boolean trustProxy, int dailyLimit, String knowledgePath,
   String supabaseServiceKey, String timeZone, Push push, Mail mail, Cloudinary cloudinary, String siteUrl, Backup backup, WhatsApp whatsapp) {
 
+  public static final String DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+
   /**
    * WhatsApp Cloud API (Meta). Sending needs the access token and phone number ID; receiving the
    * webhook needs the verify token (subscription handshake) and the app secret (payload signatures).
@@ -59,7 +61,7 @@ public record AppConfig(
       origins,
       env.apply("SUPABASE_URL"), env.apply("SUPABASE_ANON_KEY"), secret,
       or(env.apply("GROQ_API_KEY"), ""), groqModel.isEmpty() ? "auto" : groqModel,
-      or(env.apply("GEMINI_API_KEY"), ""), or(env.apply("GEMINI_MODEL"), "gemini-2.5-flash"),
+      or(env.apply("GEMINI_API_KEY"), ""), or(env.apply("GEMINI_MODEL"), DEFAULT_GEMINI_MODEL),
       "true".equals(env.apply("TRUST_PROXY")), (int) number(env.apply("AI_DAILY_LIMIT"), 500),
       empty(env.apply("KNOWLEDGE_BASE_PATH")) ? null : env.apply("KNOWLEDGE_BASE_PATH"),
       or(env.apply("SUPABASE_SERVICE_ROLE_KEY"), ""), or(env.apply("RESTAURANT_TIMEZONE"), "Asia/Ho_Chi_Minh"),

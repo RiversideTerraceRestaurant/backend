@@ -71,7 +71,7 @@ public class AiClient {
     this.geminiKey = geminiKey == null ? "" : geminiKey.trim();
     this.groqKey = groqKey == null ? "" : groqKey.trim();
     this.groqModel = groqModel;
-    this.geminiModel = geminiModel;
+    this.geminiModel = geminiModel == null || geminiModel.isBlank() ? AppConfig.DEFAULT_GEMINI_MODEL : geminiModel.trim();
     this.pinned = groqModel != null && !groqModel.isEmpty() && !"auto".equals(groqModel);
     this.transport = transport;
     this.now = now;
@@ -81,7 +81,7 @@ public class AiClient {
 
   public boolean configured() { return !geminiKey.isEmpty() || !groqKey.isEmpty(); }
 
-  public String provider() { return !groqKey.isEmpty() ? "groq" : !geminiKey.isEmpty() ? "gemini" : null; }
+  public String provider() { return !geminiKey.isEmpty() ? "gemini" : !groqKey.isEmpty() ? "groq" : null; }
 
   private List<String> availableGroqModels() {
     if (pinned) return List.of(groqModel);
@@ -197,6 +197,7 @@ public class AiClient {
         headers.put("x-goog-api-key", geminiKey);
         ObjectNode generation = Json.obj("temperature", 0.2, "maxOutputTokens", maxTokens, "responseMimeType", "application/json", "responseJsonSchema", schema);
         if (model.startsWith("gemini-2.5")) generation.set("thinkingConfig", Json.obj("thinkingBudget", 0));
+        if (model.equals("gemini-4-hydrogen")) generation.set("thinkingConfig", Json.obj("thinkingLevel", "LOW"));
         body = Json.obj(
           "systemInstruction", Json.obj("parts", Json.arrOf(Json.obj("text", system))),
           "contents", Json.arrOf(Json.obj("role", "user", "parts", Json.arrOf(Json.obj("text", Json.stringify(input))))),
@@ -232,7 +233,9 @@ public class AiClient {
         if (list == null || !list.isArray()) text = null;
         else {
           StringBuilder joined = new StringBuilder();
-          for (JsonNode part : list) joined.append(Json.str(part, "text") == null ? "" : Json.str(part, "text"));
+          for (JsonNode part : list) {
+            if (!part.path("thought").asBoolean(false)) joined.append(Json.str(part, "text", ""));
+          }
           text = joined.toString();
         }
       } else {
@@ -282,18 +285,31 @@ public class AiClient {
     if (geminiKey.isEmpty() && groqKey.isEmpty()) throw new ApiException(503, "AI is not configured. Add GEMINI_API_KEY or GROQ_API_KEY to the backend environment.");
     long deadline = now.getAsLong() + 25000;
     List<Candidate> candidates = new ArrayList<>();
-    if (!groqKey.isEmpty()) for (String model : availableGroqModels()) candidates.add(new Candidate("groq", model, "groq:" + model));
-    if (!geminiKey.isEmpty()) candidates.add(new Candidate("gemini", geminiModel == null || geminiModel.isEmpty() ? "gemini-2.5-flash" : geminiModel, "gemini"));
     RuntimeException lastError = null;
-    for (Candidate candidate : candidates) {
-      long cooldown = cooldowns.getOrDefault(candidate.key(), 0L);
-      if (cooldown > now.getAsLong()) {
-        if (lastError == null) lastError = failures.containsKey(candidate.key()) ? failures.get(candidate.key()) : busy(cooldown);
-        continue;
-      }
+    for (String provider : List.of("gemini", "groq")) {
       if (now.getAsLong() >= deadline) break;
-      try { return attempt(candidate, system, input, schema, maxTokens, deadline, validate); }
-      catch (RuntimeException error) { lastError = error; }
+      List<Candidate> providerCandidates;
+      long providerDeadline = deadline;
+      if ("gemini".equals(provider)) {
+        if (geminiKey.isEmpty()) continue;
+        providerCandidates = List.of(new Candidate("gemini", geminiModel, "gemini"));
+        // Leave time for Groq discovery and completion if Gemini times out.
+        if (!groqKey.isEmpty()) providerDeadline = deadline - 12000;
+      } else {
+        if (groqKey.isEmpty()) continue;
+        providerCandidates = availableGroqModels().stream().map(model -> new Candidate("groq", model, "groq:" + model)).toList();
+      }
+      candidates.addAll(providerCandidates);
+      for (Candidate candidate : providerCandidates) {
+        long cooldown = cooldowns.getOrDefault(candidate.key(), 0L);
+        if (cooldown > now.getAsLong()) {
+          if (lastError == null) lastError = failures.containsKey(candidate.key()) ? failures.get(candidate.key()) : busy(cooldown);
+          continue;
+        }
+        if (now.getAsLong() >= providerDeadline) break;
+        try { return attempt(candidate, system, input, schema, maxTokens, providerDeadline, validate); }
+        catch (RuntimeException error) { lastError = error; }
+      }
     }
     // Bounded recovery for minute quotas: at most two retries and 12 seconds of waiting in total.
     long waited = 0;
